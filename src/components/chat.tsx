@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Send, Square, Trash2 } from "lucide-react";
+import { Loader2, Menu, Send, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Sidebar } from "@/components/sidebar";
 import type { ChatStreamEvent } from "@/lib/chat";
 
 interface Message {
@@ -77,6 +78,7 @@ export function Chat({ name, tagline }: ChatProps) {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -186,27 +188,47 @@ export function Chat({ name, tagline }: ChatProps) {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-10 border-b bg-background/85 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 px-4 py-3">
-          <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold">{name}</h1>
-            <p className="truncate text-xs text-muted-foreground">{tagline}</p>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={clear}
-            disabled={messages.length === 0 && !isStreaming}
-            aria-label="Clear conversation"
-          >
-            <Trash2 className="size-4" />
-            <span className="hidden sm:inline">Clear</span>
-          </Button>
-        </div>
-      </header>
+    <div className="flex h-screen overflow-hidden bg-background text-foreground">
+      <Sidebar
+        name={name}
+        tagline={tagline}
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        onNewChat={clear}
+      />
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="z-10 border-b bg-background/85 backdrop-blur">
+          <div className="flex w-full items-center justify-between gap-4 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Open sidebar"
+                className="md:hidden"
+              >
+                <Menu className="size-4" />
+              </Button>
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-semibold">{name}</h1>
+                <p className="truncate text-xs text-muted-foreground">{tagline}</p>
+              </div>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={clear}
+              disabled={messages.length === 0 && !isStreaming}
+              aria-label="Clear conversation"
+            >
+              <Trash2 className="size-4" />
+              <span className="hidden sm:inline">Clear</span>
+            </Button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-4 py-6">
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-6 py-16 text-center">
             <div className="space-y-2">
@@ -263,7 +285,7 @@ export function Chat({ name, tagline }: ChatProps) {
         )}
       </main>
 
-      <div className="sticky bottom-0 border-t bg-background/90 backdrop-blur">
+      <div className="border-t bg-background/90 backdrop-blur">
         <div className="mx-auto w-full max-w-3xl space-y-2 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {error ? (
             <p
@@ -317,6 +339,7 @@ export function Chat({ name, tagline }: ChatProps) {
             Enter to send · Shift + Enter for a new line
           </p>
         </div>
+      </div>
       </div>
     </div>
   );
