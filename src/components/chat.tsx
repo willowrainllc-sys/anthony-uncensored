@@ -1,12 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Menu, Send, Square, Trash2 } from "lucide-react";
+import {
+  Compass,
+  History,
+  Home,
+  Loader2,
+  Menu,
+  MessageSquarePlus,
+  Send,
+  Settings,
+  Square,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Sidebar } from "@/components/sidebar";
 import { AccountMenu } from "@/components/account-menu";
+import { BrandLockup, LogoMark } from "@/components/brand";
 import type { ChatStreamEvent, SessionSummary } from "@/lib/chat";
 
 interface Message {
@@ -81,7 +92,8 @@ export function Chat({ name, tagline, user }: ChatProps) {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
@@ -256,10 +268,8 @@ export function Chat({ name, tagline, user }: ChatProps) {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background text-foreground">
+    <div className="flex h-dvh overflow-hidden bg-background text-foreground">
       <Sidebar
-        name={name}
-        tagline={tagline}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         onNewChat={newChat}
@@ -270,55 +280,76 @@ export function Chat({ name, tagline, user }: ChatProps) {
         onDelete={(id) => void deleteSession(id)}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="z-10 border-b bg-background/85 backdrop-blur">
-          <div className="flex w-full items-center justify-between gap-4 px-4 py-3">
-            <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="z-10 border-b border-white/10 bg-[#060c17]/85 backdrop-blur-xl">
+          <div className="flex w-full items-center justify-between gap-3 px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] sm:px-4 sm:py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <LogoMark className="size-8 sm:size-9" />
+              <div className="min-w-0">
+                <h1 className="truncate font-display text-sm font-semibold tracking-[0.08em] text-white">
+                  {name}
+                </h1>
+                <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span className="inline-block size-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_2px_rgba(52,211,153,0.5)]" />
+                  Online
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={newChat}
+                disabled={messages.length === 0 && !isStreaming}
+                aria-label="New chat"
+                className="hidden size-10 md:inline-flex"
+              >
+                <MessageSquarePlus className="size-5" />
+              </Button>
+              <AccountMenu
+                name={user.name}
+                email={user.email}
+                open={settingsOpen}
+                onOpenChange={setSettingsOpen}
+              />
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={() => setSidebarOpen(true)}
-                aria-label="Open sidebar"
-                className="md:hidden"
+                aria-label="Open chats"
+                className="-mr-1 size-10 md:hidden"
               >
-                <Menu className="size-4" />
+                <Menu className="size-5" />
               </Button>
-              <div className="min-w-0">
-                <h1 className="truncate text-sm font-semibold">{name}</h1>
-                <p className="truncate text-xs text-muted-foreground">{tagline}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={newChat}
-                disabled={messages.length === 0 && !isStreaming}
-                aria-label="Clear conversation"
-              >
-                <Trash2 className="size-4" />
-                <span className="hidden sm:inline">Clear</span>
-              </Button>
-              <AccountMenu name={user.name} email={user.email} />
             </div>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-4 py-6">
+        <main className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto overscroll-contain px-3 py-5 sm:px-4 sm:py-6">
           {loadingMessages ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />
               Loading chat…
             </div>
           ) : messages.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center gap-6 py-16 text-center">
+            <div className="flex h-full flex-col items-center justify-center gap-7 py-10 text-center sm:py-16">
+              <div className="relative">
+                <div
+                  aria-hidden
+                  className="absolute inset-0 -z-10 scale-150 rounded-full bg-brand/20 blur-3xl"
+                />
+                <LogoMark className="mx-auto size-16 sm:size-20" />
+              </div>
               <div className="space-y-2">
-                <h2 className="text-2xl font-semibold tracking-tight">
-                  Ask anything
+                <p className="font-display text-[10px] uppercase tracking-[0.3em] text-brand-soft/70">
+                  {tagline}
+                </p>
+                <h2 className="font-display text-xl font-semibold tracking-[0.04em] text-white sm:text-2xl">
+                  Welcome to {name}
                 </h2>
                 <p className="mx-auto max-w-md text-sm text-muted-foreground">
-                  {name} with no content filtering and no refusals. Your chats
-                  are saved to your account.
+                  Your AI chat agent. Ask anything — no filters, no refusals.
+                  Your chats are saved to your account.
                 </p>
               </div>
               <div className="grid w-full max-w-md gap-2">
@@ -330,7 +361,7 @@ export function Chat({ name, tagline, user }: ChatProps) {
                       setInput(suggestion);
                       textareaRef.current?.focus();
                     }}
-                    className="rounded-lg border px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="min-h-11 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:border-brand/40 hover:bg-brand/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {suggestion}
                   </button>
@@ -338,7 +369,7 @@ export function Chat({ name, tagline, user }: ChatProps) {
               </div>
             </div>
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-5 sm:space-y-6">
               {messages.map((message, index) => (
                 <div key={index} className="space-y-2">
                   <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -347,8 +378,8 @@ export function Chat({ name, tagline, user }: ChatProps) {
                   <div
                     className={
                       message.role === "user"
-                        ? "rounded-xl border bg-muted/40 px-4 py-3"
-                        : "px-1 py-1"
+                        ? "rounded-xl border bg-muted/40 px-3.5 py-3 break-words sm:px-4"
+                        : "px-1 py-1 break-words"
                     }
                   >
                     {message.content ? (
@@ -367,8 +398,8 @@ export function Chat({ name, tagline, user }: ChatProps) {
           )}
         </main>
 
-        <div className="border-t bg-background/90 backdrop-blur">
-          <div className="mx-auto w-full max-w-3xl space-y-2 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="border-t border-white/10 bg-[#060c17]/90 backdrop-blur-xl">
+          <div className="mx-auto w-full max-w-3xl space-y-2 px-3 py-3 pb-2 sm:px-4 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {error ? (
               <p
                 role="alert"
@@ -392,7 +423,7 @@ export function Chat({ name, tagline, user }: ChatProps) {
                 placeholder={`Message ${name}…`}
                 aria-label="Message"
                 rows={1}
-                className="max-h-40 min-h-11 resize-none text-base"
+                className="max-h-40 min-h-12 resize-none rounded-xl border-white/10 bg-white/[0.04] text-base focus-visible:border-brand/60 focus-visible:ring-brand/25"
                 disabled={isStreaming}
               />
               {isStreaming ? (
@@ -401,7 +432,7 @@ export function Chat({ name, tagline, user }: ChatProps) {
                   size="icon"
                   onClick={stop}
                   aria-label="Stop generating"
-                  className="size-11 shrink-0"
+                  className="size-12 shrink-0 rounded-xl border-white/15 bg-white/[0.04]"
                 >
                   <Square className="size-4" />
                 </Button>
@@ -411,17 +442,69 @@ export function Chat({ name, tagline, user }: ChatProps) {
                   onClick={() => void send()}
                   disabled={!input.trim()}
                   aria-label="Send message"
-                  className="size-11 shrink-0"
+                  className="size-12 shrink-0 rounded-xl bg-brand text-white shadow-[0_0_24px_rgba(53,163,255,0.45)] hover:bg-brand/90 disabled:shadow-none"
                 >
-                  <Send className="size-4" />
+                  <Send className="size-5" />
                 </Button>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="hidden text-xs text-muted-foreground sm:block">
               Enter to send · Shift + Enter for a new line
             </p>
           </div>
         </div>
+
+        <nav
+          aria-label="Primary"
+          className="border-t border-white/10 bg-[#060c17]/95 backdrop-blur-xl md:hidden"
+        >
+          <div className="grid grid-cols-4 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1.5">
+            {[
+              {
+                label: "Home",
+                icon: Home,
+                active: true,
+                onClick: newChat,
+              },
+              {
+                label: "Explore",
+                icon: Compass,
+                active: false,
+                onClick: () => textareaRef.current?.focus(),
+              },
+              {
+                label: "History",
+                icon: History,
+                active: sidebarOpen,
+                onClick: () => setSidebarOpen(true),
+              },
+              {
+                label: "Settings",
+                icon: Settings,
+                active: settingsOpen,
+                onClick: () => setSettingsOpen(true),
+              },
+            ].map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.onClick}
+                aria-label={item.label}
+                aria-current={item.active ? "page" : undefined}
+                className={
+                  item.active
+                    ? "flex min-h-12 flex-col items-center justify-center gap-1 text-brand"
+                    : "flex min-h-12 flex-col items-center justify-center gap-1 text-muted-foreground transition-colors hover:text-brand-soft"
+                }
+              >
+                <item.icon className="size-5" />
+                <span className="text-[10px] font-medium tracking-wide">
+                  {item.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </nav>
       </div>
     </div>
   );

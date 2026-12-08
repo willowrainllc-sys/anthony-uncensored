@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
@@ -9,6 +9,7 @@ import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BrandLockup, LogoMark, Wordmark } from "@/components/brand";
 
 type Mode = "sign-in" | "sign-up" | "forgot-password" | "reset-password";
 
@@ -28,17 +29,45 @@ export function AuthForm({ mode, token, appName, emailConfigured }: AuthFormProp
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [splash, setSplash] = useState(mode === "sign-in");
+
+  useEffect(() => {
+    if (mode !== "sign-in") {
+      setSplash(false);
+      return;
+    }
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem("au-splash") === "1";
+    } catch {
+      seen = false;
+    }
+    if (reduced || seen) {
+      setSplash(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setSplash(false);
+      try {
+        sessionStorage.setItem("au-splash", "1");
+      } catch {
+        /* ignore unavailable storage */
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [mode]);
 
   const titles: Record<Mode, string> = {
     "sign-in": `Sign in to ${appName}`,
-    "sign-up": `Create your ${appName} account`,
+    "sign-up": "Create Account",
     "forgot-password": "Reset your password",
     "reset-password": "Choose a new password",
   };
 
   const subtitles: Record<Mode, string> = {
     "sign-in": "Welcome back. Your chats are waiting.",
-    "sign-up": "Your chats are saved and private to your account.",
+    "sign-up": "Get started quickly.",
     "forgot-password": "Enter your email and we'll send a reset link.",
     "reset-password": "Pick a new password for your account.",
   };
@@ -136,9 +165,9 @@ export function AuthForm({ mode, token, appName, emailConfigured }: AuthFormProp
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-4 py-10">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-hidden bg-[#05080f] px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] sm:py-10">
       <video
-        className="absolute inset-0 size-full object-cover motion-reduce:hidden"
+        className="absolute inset-0 size-full object-cover opacity-45 [filter:grayscale(1)_brightness(0.6)] motion-reduce:hidden"
         src="/auth-bg.mp4"
         poster="/auth-bg.jpg"
         autoPlay
@@ -150,17 +179,59 @@ export function AuthForm({ mode, token, appName, emailConfigured }: AuthFormProp
       />
       <div
         aria-hidden
-        className="absolute inset-0 hidden bg-[url('/auth-bg.jpg')] bg-cover bg-center motion-reduce:block"
+        className="absolute inset-0 hidden bg-[url('/auth-bg.jpg')] bg-cover bg-center opacity-40 motion-reduce:block"
+      />
+      <div aria-hidden className="absolute inset-0 bg-[#05080f]/70" />
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-[radial-gradient(45rem_30rem_at_50%_8%,rgba(53,163,255,0.22),transparent_70%)]"
       />
       <div
         aria-hidden
-        className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/40 to-black/75"
+        className="cyber-grid absolute inset-x-0 bottom-0 h-2/3 opacity-50"
+      />
+      <div
+        aria-hidden
+        className="absolute -top-32 left-1/2 size-[30rem] -translate-x-1/2 rounded-full bg-brand/10 blur-3xl"
       />
 
-      <div className="relative w-full max-w-sm rounded-xl border border-white/15 bg-black/45 p-6 text-white shadow-2xl backdrop-blur-md">
-        <div className="mb-6 space-y-1">
-          <h1 className="text-lg font-semibold tracking-tight">{titles[mode]}</h1>
-          <p className="text-sm text-white/60">{subtitles[mode]}</p>
+      {splash ? (
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-[#05080f]">
+          <div className="relative">
+            <div
+              aria-hidden
+              className="absolute inset-0 -z-10 scale-150 rounded-full bg-brand/25 blur-3xl"
+            />
+            <LogoMark className="size-28" />
+          </div>
+          <Wordmark className="text-2xl" />
+          <p className="flex items-center gap-1.5 font-display text-[10px] font-medium uppercase tracking-[0.28em] text-brand-soft/70">
+            <span className="inline-block size-1.5 rounded-full bg-brand shadow-[0_0_8px_2px_rgba(53,163,255,0.6)]" />
+            Powered by DeepSeek 4.1 Flash
+          </p>
+          <div
+            className="mt-2 size-9 animate-spin rounded-full border-2 border-brand/20 border-t-brand"
+            aria-hidden
+          />
+          <p className="font-display text-[10px] uppercase tracking-[0.3em] text-brand-soft/60">
+            Think Deeper… Ask Freely…
+          </p>
+        </div>
+      ) : null}
+
+      <div className="relative z-10 flex w-full max-w-sm flex-col items-center">
+        <BrandLockup className="text-lg" />
+        <p className="mt-4 flex items-center gap-1.5 font-display text-[10px] font-medium uppercase tracking-[0.28em] text-brand-soft/70">
+          <span className="inline-block size-1.5 rounded-full bg-brand shadow-[0_0_8px_2px_rgba(53,163,255,0.6)]" />
+          Powered by DeepSeek 4.1 Flash
+        </p>
+
+        <div className="glass-panel neon-frame mt-6 w-full rounded-2xl p-5 text-white sm:p-6">
+        <div className="mb-6 space-y-1.5">
+          <h1 className="text-xl font-semibold tracking-tight sm:text-lg">
+            {titles[mode]}
+          </h1>
+          <p className="text-sm text-white/55">{subtitles[mode]}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -174,7 +245,7 @@ export function AuthForm({ mode, token, appName, emailConfigured }: AuthFormProp
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="Your name"
-                className="border-white/20 bg-white/10 text-white placeholder:text-white/40 focus-visible:border-white/50 focus-visible:ring-white/20"
+                className="h-12 border-white/10 bg-white/[0.04] text-base text-white placeholder:text-white/30 focus-visible:border-brand/70 focus-visible:ring-brand/25"
               />
             </div>
           ) : null}
@@ -191,7 +262,7 @@ export function AuthForm({ mode, token, appName, emailConfigured }: AuthFormProp
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="you@example.com"
-                className="border-white/20 bg-white/10 text-white placeholder:text-white/40 focus-visible:border-white/50 focus-visible:ring-white/20"
+                className="h-12 border-white/10 bg-white/[0.04] text-base text-white placeholder:text-white/30 focus-visible:border-brand/70 focus-visible:ring-brand/25"
               />
             </div>
           ) : null}
@@ -203,7 +274,7 @@ export function AuthForm({ mode, token, appName, emailConfigured }: AuthFormProp
                 {mode === "sign-in" ? (
                   <Link
                     href="/auth/forgot-password"
-                    className="text-xs text-white/60 hover:text-white"
+                    className="text-xs text-brand-soft/70 transition-colors hover:text-brand-soft"
                   >
                     Forgot?
                   </Link>
@@ -221,14 +292,14 @@ export function AuthForm({ mode, token, appName, emailConfigured }: AuthFormProp
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder="At least 8 characters"
-                  className="border-white/20 bg-white/10 pr-10 text-white placeholder:text-white/40 focus-visible:border-white/50 focus-visible:ring-white/20"
+                  className="h-12 border-white/10 bg-white/[0.04] pr-12 text-base text-white placeholder:text-white/30 focus-visible:border-brand/70 focus-visible:ring-brand/25"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((visible) => !visible)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   aria-pressed={showPassword}
-                  className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-white/50 transition-colors hover:text-white focus-visible:text-white focus-visible:outline-none"
+                  className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-white/50 transition-colors hover:text-white focus-visible:text-white focus-visible:outline-none"
                 >
                   {showPassword ? (
                     <EyeOff className="size-4" />
@@ -251,37 +322,38 @@ export function AuthForm({ mode, token, appName, emailConfigured }: AuthFormProp
             </p>
           ) : null}
 
-          <Button type="submit" className="w-full bg-white text-black hover:bg-white/90" disabled={pending}>
+          <Button type="submit" className="brand-btn h-12 w-full text-base font-semibold" disabled={pending}>
             {pending ? <Loader2 className="size-4 animate-spin" /> : null}
             {pending
               ? "Working…"
               : mode === "sign-in"
                 ? "Sign in"
                 : mode === "sign-up"
-                  ? "Create account"
+                  ? "Create Account"
                   : mode === "forgot-password"
                     ? "Send reset link"
                     : "Update password"}
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-white/60">
+        <p className="mt-6 text-center text-sm text-white/55">
           {mode === "sign-in" ? (
             <>
               No account?{" "}
-              <Link href="/auth/sign-up" className="font-medium text-white hover:underline">
+              <Link href="/auth/sign-up" className="font-medium text-brand-soft hover:underline">
                 Sign up
               </Link>
             </>
           ) : (
             <>
               Already have an account?{" "}
-              <Link href="/auth/sign-in" className="font-medium text-white hover:underline">
+              <Link href="/auth/sign-in" className="font-medium text-brand-soft hover:underline">
                 Sign in
               </Link>
             </>
           )}
         </p>
+        </div>
       </div>
     </div>
   );

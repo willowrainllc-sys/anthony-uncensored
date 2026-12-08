@@ -15,7 +15,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export function AccountMenu({ name, email }: { name: string; email: string }) {
+export function AccountMenu({
+  name,
+  email,
+  open,
+  onOpenChange,
+}: {
+  name: string;
+  email: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const initial = (name || email).trim().charAt(0).toUpperCase();
@@ -34,13 +44,13 @@ export function AccountMenu({ name, email }: { name: string; email: string }) {
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
           size="icon"
           aria-label="Account menu"
-          className="size-9 rounded-full border text-sm font-medium"
+          className="size-10 rounded-full border text-sm font-medium sm:size-9"
         >
           {initial || <UserIcon className="size-4" />}
         </Button>

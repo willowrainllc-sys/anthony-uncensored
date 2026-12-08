@@ -3,12 +3,11 @@
 import { MessageSquarePlus, MessagesSquare, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BrandLockup } from "@/components/brand";
 import { cn } from "@/lib/utils";
 import type { SessionSummary } from "@/lib/chat";
 
 interface SidebarProps {
-  name: string;
-  tagline: string;
   open: boolean;
   onClose: () => void;
   onNewChat: () => void;
@@ -32,8 +31,6 @@ function formatWhen(iso: string) {
 }
 
 export function Sidebar({
-  name,
-  tagline,
   open,
   onClose,
   onNewChat,
@@ -57,24 +54,23 @@ export function Sidebar({
       <aside
         aria-label="Chat history"
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r bg-background transition-transform duration-200",
-          "md:static md:z-auto md:translate-x-0",
-          open ? "translate-x-0" : "-translate-x-full md:hidden",
+          "fixed inset-y-0 left-0 z-40 flex w-[min(20rem,85vw)] shrink-0 flex-col border-r bg-sidebar transition-transform duration-200",
+          "md:static md:z-auto md:w-72 md:translate-x-0",
+          open ? "translate-x-0" : "-translate-x-full",
         )}
       >
-        <div className="flex items-center justify-between gap-2 px-4 py-4">
+        <div className="flex items-center justify-between gap-2 px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{name}</p>
-            <p className="truncate text-xs text-muted-foreground">{tagline}</p>
+            <BrandLockup compact className="text-[0.9rem]" />
           </div>
           <Button
             variant="ghost"
             size="icon"
             onClick={onClose}
             aria-label="Close sidebar"
-            className="md:hidden"
+            className="-mr-1 size-10 md:hidden"
           >
-            <X className="size-4" />
+            <X className="size-5" />
           </Button>
         </div>
 
@@ -84,7 +80,7 @@ export function Sidebar({
               onNewChat();
               onClose();
             }}
-            className="w-full justify-start gap-2"
+            className="h-11 w-full justify-start gap-2"
             variant="secondary"
           >
             <MessageSquarePlus className="size-4" />
@@ -97,7 +93,7 @@ export function Sidebar({
             Recent chats
           </p>
 
-          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-4">
+          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
             {loading ? (
               <div className="space-y-2 px-2">
                 {[0, 1, 2].map((row) => (
@@ -126,7 +122,7 @@ export function Sidebar({
                       onSelect(session.id);
                       onClose();
                     }}
-                    className="min-w-0 flex-1 rounded-md px-3 py-2 text-left"
+                    className="min-w-0 flex-1 rounded-md px-3 py-2.5 text-left"
                   >
                     <p className="truncate text-sm">{session.title}</p>
                     <p className="text-xs text-muted-foreground">
@@ -136,11 +132,11 @@ export function Sidebar({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="mr-1 size-7 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    className="mr-1 size-8 shrink-0 opacity-100 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                     aria-label={`Delete ${session.title}`}
                     onClick={() => onDelete(session.id)}
                   >
-                    <Trash2 className="size-3.5" />
+                    <Trash2 className="size-4" />
                   </Button>
                 </div>
               ))
