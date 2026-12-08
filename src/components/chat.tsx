@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Menu, Send, Square, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Sidebar } from "@/components/sidebar";
-import type { ChatStreamEvent } from "@/lib/chat";
+import { AccountMenu } from "@/components/account-menu";
+import type { ChatStreamEvent, SessionSummary } from "@/lib/chat";
 
 interface Message {
   role: "user" | "assistant";
@@ -15,6 +17,7 @@ interface Message {
 interface ChatProps {
   name: string;
   tagline: string;
+  user: { name: string; email: string };
 }
 
 const SUGGESTIONS = [
@@ -73,21 +76,89 @@ function MessageBody({ content }: { content: string }) {
   );
 }
 
-export function Chat({ name, tagline }: ChatProps) {
+export function Chat({ name, tagline, user }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(true);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const refreshSessions = useCallback(async () => {
+    try {
+      const response = await fetch("/api/sessions", { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not load your chats.");
+      const data = (await response.json()) as { sessions: SessionSummary[] };
+      setSessions(data.sessions);
+    } catch {
+      toast.error("Could not load your saved chats.");
+    } finally {
+      setSessionsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshSessions();
+  }, [refreshSessions]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  const newChat = useCallback(() => {
+    abortRef.current?.abort();
+    setActiveId(null);
+    setMessages([]);
+    setError(null);
+    setInput("");
+    textareaRef.current?.focus();
+  }, []);
+
+  const selectSession = useCallback(async (id: string) => {
+    if (id === activeId) return;
+    abortRef.current?.abort();
+    setActiveId(id);
+    setError(null);
+    setLoadingMessages(true);
+    try {
+      const response = await fetch(`/api/sessions/${id}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not open that chat.");
+      const data = (await response.json()) as { messages: Message[] };
+      setMessages(data.messages);
+    } catch {
+      toast.error("Could not open that chat.");
+      setMessages([]);
+    } finally {
+      setLoadingMessages(false);
+    }
+  }, [activeId]);
+
+  const deleteSession = useCallback(
+    async (id: string) => {
+      const previous = sessions;
+      setSessions((current) => current.filter((session) => session.id !== id));
+      if (activeId === id) newChat();
+      try {
+        const response = await fetch(`/api/sessions/${id}`, { method: "DELETE" });
+        if (!response.ok) throw new Error("Could not delete that chat.");
+        toast.success("Chat deleted.");
+      } catch {
+        setSessions(previous);
+        toast.error("Could not delete that chat.");
+      }
+    },
+    [activeId, newChat, sessions],
+  );
 
   const send = useCallback(async () => {
     const content = input.trim();
@@ -107,6 +178,7 @@ export function Chat({ name, tagline }: ChatProps) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          sessionId: activeId,
           messages: history.map(({ role, content: text }) => ({ role, content: text })),
         }),
         signal: controller.signal,
@@ -142,7 +214,9 @@ export function Chat({ name, tagline }: ChatProps) {
             continue;
           }
 
-          if (parsed.type === "delta" && parsed.text) {
+          if (parsed.type === "session" && parsed.sessionId) {
+            setActiveId(parsed.sessionId);
+          } else if (parsed.type === "delta" && parsed.text) {
             const text = parsed.text;
             setMessages((current) => {
               const next = [...current];
@@ -157,6 +231,8 @@ export function Chat({ name, tagline }: ChatProps) {
           }
         }
       }
+
+      void refreshSessions();
     } catch (streamError) {
       if ((streamError as Error).name === "AbortError") {
         setError("Generation stopped.");
@@ -173,18 +249,10 @@ export function Chat({ name, tagline }: ChatProps) {
       setIsStreaming(false);
       abortRef.current = null;
     }
-  }, [input, isStreaming, messages]);
+  }, [activeId, input, isStreaming, messages, refreshSessions]);
 
   const stop = () => {
     abortRef.current?.abort();
-  };
-
-  const clear = () => {
-    abortRef.current?.abort();
-    setMessages([]);
-    setError(null);
-    setInput("");
-    textareaRef.current?.focus();
   };
 
   return (
@@ -194,7 +262,12 @@ export function Chat({ name, tagline }: ChatProps) {
         tagline={tagline}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
-        onNewChat={clear}
+        onNewChat={newChat}
+        sessions={sessions}
+        activeId={activeId}
+        loading={sessionsLoading}
+        onSelect={(id) => void selectSession(id)}
+        onDelete={(id) => void deleteSession(id)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -215,131 +288,140 @@ export function Chat({ name, tagline }: ChatProps) {
                 <p className="truncate text-xs text-muted-foreground">{tagline}</p>
               </div>
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={clear}
-              disabled={messages.length === 0 && !isStreaming}
-              aria-label="Clear conversation"
-            >
-              <Trash2 className="size-4" />
-              <span className="hidden sm:inline">Clear</span>
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={newChat}
+                disabled={messages.length === 0 && !isStreaming}
+                aria-label="Clear conversation"
+              >
+                <Trash2 className="size-4" />
+                <span className="hidden sm:inline">Clear</span>
+              </Button>
+              <AccountMenu name={user.name} email={user.email} />
+            </div>
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-4 py-6">
-        {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-6 py-16 text-center">
-            <div className="space-y-2">
-              <h2 className="text-2xl font-semibold tracking-tight">
-                Ask anything
-              </h2>
-              <p className="mx-auto max-w-md text-sm text-muted-foreground">
-                {name} with no content filtering and no refusals.
-              </p>
+          {loadingMessages ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" />
+              Loading chat…
             </div>
-            <div className="grid w-full max-w-md gap-2">
-              {SUGGESTIONS.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => {
-                    setInput(suggestion);
-                    textareaRef.current?.focus();
-                  }}
-                  className="rounded-lg border px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-6">
-            {messages.map((message, index) => (
-              <div key={index} className="space-y-2">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {message.role === "user" ? "You" : name}
+          ) : messages.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center gap-6 py-16 text-center">
+              <div className="space-y-2">
+                <h2 className="text-2xl font-semibold tracking-tight">
+                  Ask anything
+                </h2>
+                <p className="mx-auto max-w-md text-sm text-muted-foreground">
+                  {name} with no content filtering and no refusals. Your chats
+                  are saved to your account.
                 </p>
-                <div
-                  className={
-                    message.role === "user"
-                      ? "rounded-xl border bg-muted/40 px-4 py-3"
-                      : "px-1 py-1"
-                  }
-                >
-                  {message.content ? (
-                    <MessageBody content={message.content} />
-                  ) : (
-                    <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Loader2 className="size-4 animate-spin" />
-                      Thinking…
-                    </p>
-                  )}
-                </div>
               </div>
-            ))}
-            <div ref={bottomRef} />
-          </div>
-        )}
-      </main>
+              <div className="grid w-full max-w-md gap-2">
+                {SUGGESTIONS.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => {
+                      setInput(suggestion);
+                      textareaRef.current?.focus();
+                    }}
+                    className="rounded-lg border px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {messages.map((message, index) => (
+                <div key={index} className="space-y-2">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    {message.role === "user" ? "You" : name}
+                  </p>
+                  <div
+                    className={
+                      message.role === "user"
+                        ? "rounded-xl border bg-muted/40 px-4 py-3"
+                        : "px-1 py-1"
+                    }
+                  >
+                    {message.content ? (
+                      <MessageBody content={message.content} />
+                    ) : (
+                      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="size-4 animate-spin" />
+                        Thinking…
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+              <div ref={bottomRef} />
+            </div>
+          )}
+        </main>
 
-      <div className="border-t bg-background/90 backdrop-blur">
-        <div className="mx-auto w-full max-w-3xl space-y-2 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            >
-              {error}
+        <div className="border-t bg-background/90 backdrop-blur">
+          <div className="mx-auto w-full max-w-3xl space-y-2 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            {error ? (
+              <p
+                role="alert"
+                className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              >
+                {error}
+              </p>
+            ) : null}
+
+            <div className="flex items-end gap-2">
+              <Textarea
+                ref={textareaRef}
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    void send();
+                  }
+                }}
+                placeholder={`Message ${name}…`}
+                aria-label="Message"
+                rows={1}
+                className="max-h-40 min-h-11 resize-none text-base"
+                disabled={isStreaming}
+              />
+              {isStreaming ? (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={stop}
+                  aria-label="Stop generating"
+                  className="size-11 shrink-0"
+                >
+                  <Square className="size-4" />
+                </Button>
+              ) : (
+                <Button
+                  size="icon"
+                  onClick={() => void send()}
+                  disabled={!input.trim()}
+                  aria-label="Send message"
+                  className="size-11 shrink-0"
+                >
+                  <Send className="size-4" />
+                </Button>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Enter to send · Shift + Enter for a new line
             </p>
-          ) : null}
-
-          <div className="flex items-end gap-2">
-            <Textarea
-              ref={textareaRef}
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  void send();
-                }
-              }}
-              placeholder={`Message ${name}…`}
-              aria-label="Message"
-              rows={1}
-              className="max-h-40 min-h-11 resize-none text-base"
-              disabled={isStreaming}
-            />
-            {isStreaming ? (
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={stop}
-                aria-label="Stop generating"
-                className="size-11 shrink-0"
-              >
-                <Square className="size-4" />
-              </Button>
-            ) : (
-              <Button
-                size="icon"
-                onClick={() => void send()}
-                disabled={!input.trim()}
-                aria-label="Send message"
-                className="size-11 shrink-0"
-              >
-                <Send className="size-4" />
-              </Button>
-            )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Enter to send · Shift + Enter for a new line
-          </p>
         </div>
-      </div>
       </div>
     </div>
   );

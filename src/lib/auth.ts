@@ -1,0 +1,54 @@
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { twoFactor } from "better-auth/plugins";
+import { db } from "./db";
+import * as authSchema from "./auth-schema";
+import { sendEmail } from "./email";
+
+const isProduction = process.env.NODE_ENV === "production";
+
+export const auth = betterAuth({
+  database: drizzleAdapter(db, {
+    provider: "pg",
+    schema: authSchema,
+  }),
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: true,
+    sendResetPassword: async ({ user, url }) => {
+      await sendEmail({
+        to: user.email,
+        subject: "Reset your password",
+        heading: "Reset your password",
+        body: "Click the button below to choose a new password. If you didn't ask for this, you can ignore this email.",
+        url,
+        action: "Reset password",
+      });
+    },
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    autoSignInAfterVerification: true,
+    sendVerificationEmail: async ({ user, url }) => {
+      await sendEmail({
+        to: user.email,
+        subject: "Verify your email",
+        heading: "Confirm your email",
+        body: "Click the button below to verify your email address and finish creating your account.",
+        url,
+        action: "Verify email",
+      });
+    },
+  },
+  plugins: [twoFactor()],
+  ...(isProduction
+    ? {}
+    : {
+        advanced: {
+          defaultCookieAttributes: {
+            sameSite: "none" as const,
+            secure: true,
+          },
+        },
+      }),
+});

@@ -1,8 +1,13 @@
 import { NextRequest } from "next/server";
+import { and, eq } from "drizzle-orm";
+import { auth } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { chatMessages, chatSessions } from "@/lib/chat-schema";
 import {
   isChatMessage,
   MAX_MESSAGE_LENGTH,
   MAX_MESSAGES,
+  titleFromMessage,
   type ChatMessage,
   type ChatStreamEvent,
 } from "@/lib/chat";
@@ -20,6 +25,10 @@ function sse(event: ChatStreamEvent) {
 }
 
 export async function POST(request: NextRequest) {
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session) {
+    return Response.json({ error: "Sign in to chat." }, { status: 401 });
+  }
   if (!API_KEY) {
     return Response.json(
       {
@@ -38,6 +47,8 @@ export async function POST(request: NextRequest) {
   }
 
   const rawMessages = (body as { messages?: unknown }).messages;
+  const rawSessionId = (body as { sessionId?: unknown }).sessionId;
+
   if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
     return Response.json({ error: "Send at least one message." }, { status: 400 });
   }
@@ -66,6 +77,49 @@ export async function POST(request: NextRequest) {
       { status: 400 },
     );
   }
+
+  let sessionId =
+    typeof rawSessionId === "string" && rawSessionId.length > 0
+      ? rawSessionId
+      : null;
+
+  if (sessionId) {
+    const [owned] = await db
+      .select({ id: chatSessions.id })
+      .from(chatSessions)
+      .where(
+        and(
+          eq(chatSessions.id, sessionId),
+          eq(chatSessions.userId, session.user.id),
+        ),
+      )
+      .limit(1);
+    if (!owned) sessionId = null;
+  }
+
+  if (!sessionId) {
+    const [created] = await db
+      .insert(chatSessions)
+      .values({
+        userId: session.user.id,
+        title: titleFromMessage(lastUserMessage.content),
+      })
+      .returning({ id: chatSessions.id });
+    sessionId = created.id;
+  } else {
+    await db
+      .update(chatSessions)
+      .set({ updatedAt: new Date() })
+      .where(eq(chatSessions.id, sessionId));
+  }
+
+  await db.insert(chatMessages).values({
+    sessionId,
+    role: "user",
+    content: lastUserMessage.content,
+  });
+
+  const persistedSessionId = sessionId;
 
   let upstream: Response;
   try {
@@ -110,8 +164,11 @@ export async function POST(request: NextRequest) {
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      controller.enqueue(encoder.encode(sse({ type: "delta", text: "" })));
+      controller.enqueue(
+        encoder.encode(sse({ type: "session", sessionId: persistedSessionId })),
+      );
       let buffer = "";
+      let answer = "";
 
       try {
         while (true) {
@@ -150,6 +207,7 @@ export async function POST(request: NextRequest) {
 
             const text = parsed.choices?.[0]?.delta?.content;
             if (text) {
+              answer += text;
               controller.enqueue(encoder.encode(sse({ type: "delta", text })));
             }
           }
@@ -160,6 +218,13 @@ export async function POST(request: NextRequest) {
             sse({ type: "error", message: "The response stream was interrupted." }),
           ),
         );
+      }
+
+      if (answer.trim()) {
+        await db
+          .insert(chatMessages)
+          .values({ sessionId: persistedSessionId, role: "assistant", content: answer })
+          .catch(() => {});
       }
 
       controller.enqueue(encoder.encode(sse({ type: "done" })));

@@ -1,8 +1,10 @@
 "use client";
 
-import { MessageSquarePlus, MessagesSquare, Settings, X } from "lucide-react";
+import { MessageSquarePlus, MessagesSquare, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import type { SessionSummary } from "@/lib/chat";
 
 interface SidebarProps {
   name: string;
@@ -10,9 +12,37 @@ interface SidebarProps {
   open: boolean;
   onClose: () => void;
   onNewChat: () => void;
+  sessions: SessionSummary[];
+  activeId: string | null;
+  loading: boolean;
+  onSelect: (id: string) => void;
+  onDelete: (id: string) => void;
 }
 
-export function Sidebar({ name, tagline, open, onClose, onNewChat }: SidebarProps) {
+function formatWhen(iso: string) {
+  const date = new Date(iso);
+  const now = new Date();
+  const sameDay = date.toDateString() === now.toDateString();
+  if (sameDay) {
+    return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  const diff = (now.getTime() - date.getTime()) / 86_400_000;
+  if (diff < 7) return date.toLocaleDateString([], { weekday: "short" });
+  return date.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+export function Sidebar({
+  name,
+  tagline,
+  open,
+  onClose,
+  onNewChat,
+  sessions,
+  activeId,
+  loading,
+  onSelect,
+  onDelete,
+}: SidebarProps) {
   return (
     <>
       <div
@@ -25,9 +55,9 @@ export function Sidebar({ name, tagline, open, onClose, onNewChat }: SidebarProp
       />
 
       <aside
-        aria-label="Main navigation"
+        aria-label="Chat history"
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r bg-background transition-transform duration-200",
+          "fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r bg-background transition-transform duration-200",
           "md:static md:z-auto md:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full md:hidden",
         )}
@@ -62,27 +92,60 @@ export function Sidebar({ name, tagline, open, onClose, onNewChat }: SidebarProp
           </Button>
         </div>
 
-        <nav className="mt-4 flex-1 space-y-1 px-3">
-          <a
-            href="#"
-            className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
-          >
-            <MessagesSquare className="size-4" />
-            Chat
-          </a>
-          <a
-            href="#"
-            className="flex items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-muted"
-          >
-            <Settings className="size-4" />
-            Settings
-          </a>
-        </nav>
-
-        <div className="border-t px-4 py-3">
-          <p className="text-xs text-muted-foreground">
-            History stays in this tab. Reloading starts fresh.
+        <div className="mt-5 flex min-h-0 flex-1 flex-col">
+          <p className="px-4 pb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Recent chats
           </p>
+
+          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-4">
+            {loading ? (
+              <div className="space-y-2 px-2">
+                {[0, 1, 2].map((row) => (
+                  <Skeleton key={row} className="h-9 w-full" />
+                ))}
+              </div>
+            ) : sessions.length === 0 ? (
+              <div className="mx-2 rounded-lg border border-dashed px-3 py-6 text-center">
+                <MessagesSquare className="mx-auto mb-2 size-5 text-muted-foreground" />
+                <p className="text-xs text-muted-foreground">
+                  No saved chats yet. Send a message and it appears here.
+                </p>
+              </div>
+            ) : (
+              sessions.map((session) => (
+                <div
+                  key={session.id}
+                  className={cn(
+                    "group flex items-center gap-1 rounded-md",
+                    activeId === session.id ? "bg-muted" : "hover:bg-muted/60",
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelect(session.id);
+                      onClose();
+                    }}
+                    className="min-w-0 flex-1 rounded-md px-3 py-2 text-left"
+                  >
+                    <p className="truncate text-sm">{session.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatWhen(session.updatedAt)}
+                    </p>
+                  </button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="mr-1 size-7 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    aria-label={`Delete ${session.title}`}
+                    onClick={() => onDelete(session.id)}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       </aside>
     </>

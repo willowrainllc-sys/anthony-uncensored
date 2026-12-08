@@ -6,9 +6,16 @@ export interface ChatMessage {
 }
 
 export interface ChatStreamEvent {
-  type: "delta" | "error" | "done";
+  type: "delta" | "error" | "done" | "session";
   text?: string;
   message?: string;
+  sessionId?: string;
+}
+
+export interface SessionSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
 }
 
 export const MAX_MESSAGES = 40;
@@ -21,4 +28,10 @@ export function isChatMessage(value: unknown): value is ChatMessage {
     (message.role === "user" || message.role === "assistant") &&
     typeof message.content === "string"
   );
+}
+
+export function titleFromMessage(content: string) {
+  const clean = content.replace(/\s+/g, " ").trim();
+  if (!clean) return "New chat";
+  return clean.length > 60 ? `${clean.slice(0, 60)}…` : clean;
 }
