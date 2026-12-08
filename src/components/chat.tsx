@@ -11,6 +11,11 @@ interface Message {
   content: string;
 }
 
+interface ChatProps {
+  name: string;
+  tagline: string;
+}
+
 const SUGGESTIONS = [
   "Explain how mixture-of-experts models work",
   "Write a haiku about late-night debugging",
@@ -67,7 +72,7 @@ function MessageBody({ content }: { content: string }) {
   );
 }
 
-export function Chat() {
+export function Chat({ name, tagline }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
@@ -185,10 +190,8 @@ export function Chat() {
       <header className="sticky top-0 z-10 border-b bg-background/85 backdrop-blur">
         <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 px-4 py-3">
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold">DeepSeek V4.1 Flash</h1>
-            <p className="truncate text-xs text-muted-foreground">
-              Uncensored · streaming chat
-            </p>
+            <h1 className="truncate text-sm font-semibold">{name}</h1>
+            <p className="truncate text-xs text-muted-foreground">{tagline}</p>
           </div>
           <Button
             variant="ghost"
@@ -211,8 +214,7 @@ export function Chat() {
                 Ask anything
               </h2>
               <p className="mx-auto max-w-md text-sm text-muted-foreground">
-                This chat runs on DeepSeek V4.1 Flash with no content filtering
-                and no refusals.
+                {name} with no content filtering and no refusals.
               </p>
             </div>
             <div className="grid w-full max-w-md gap-2">
@@ -236,7 +238,7 @@ export function Chat() {
             {messages.map((message, index) => (
               <div key={index} className="space-y-2">
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {message.role === "user" ? "You" : "DeepSeek"}
+                  {message.role === "user" ? "You" : name}
                 </p>
                 <div
                   className={
@@ -283,7 +285,7 @@ export function Chat() {
                   void send();
                 }
               }}
-              placeholder="Message DeepSeek…"
+              placeholder={`Message ${name}…`}
               aria-label="Message"
               rows={1}
               className="max-h-40 min-h-11 resize-none text-base"

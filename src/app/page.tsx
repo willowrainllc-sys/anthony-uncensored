@@ -1,5 +1,7 @@
 import { Chat } from "@/components/chat";
+import { getSystemConfig } from "@/lib/system";
 
 export default function Home() {
-  return <Chat />;
+  const { name, tagline } = getSystemConfig();
+  return <Chat name={name} tagline={tagline} />;
 }
