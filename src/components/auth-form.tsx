@@ -110,11 +110,31 @@ export function AuthForm({ mode, token, appName }: AuthFormProps) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-sm rounded-xl border bg-card p-6 shadow-sm">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-4 py-10">
+      <video
+        className="absolute inset-0 size-full object-cover motion-reduce:hidden"
+        src="/auth-bg.mp4"
+        poster="/auth-bg.jpg"
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload="auto"
+        aria-hidden
+      />
+      <div
+        aria-hidden
+        className="absolute inset-0 hidden bg-[url('/auth-bg.jpg')] bg-cover bg-center motion-reduce:block"
+      />
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/40 to-black/75"
+      />
+
+      <div className="relative w-full max-w-sm rounded-xl border border-white/15 bg-black/45 p-6 text-white shadow-2xl backdrop-blur-md">
         <div className="mb-6 space-y-1">
           <h1 className="text-lg font-semibold tracking-tight">{titles[mode]}</h1>
-          <p className="text-sm text-muted-foreground">{subtitles[mode]}</p>
+          <p className="text-sm text-white/60">{subtitles[mode]}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -128,6 +148,7 @@ export function AuthForm({ mode, token, appName }: AuthFormProps) {
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="Your name"
+                className="border-white/20 bg-white/10 text-white placeholder:text-white/40 focus-visible:border-white/50 focus-visible:ring-white/20"
               />
             </div>
           ) : null}
@@ -144,6 +165,7 @@ export function AuthForm({ mode, token, appName }: AuthFormProps) {
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="you@example.com"
+                className="border-white/20 bg-white/10 text-white placeholder:text-white/40 focus-visible:border-white/50 focus-visible:ring-white/20"
               />
             </div>
           ) : null}
@@ -155,7 +177,7 @@ export function AuthForm({ mode, token, appName }: AuthFormProps) {
                 {mode === "sign-in" ? (
                   <Link
                     href="/auth/forgot-password"
-                    className="text-xs text-muted-foreground hover:text-foreground"
+                    className="text-xs text-white/60 hover:text-white"
                   >
                     Forgot?
                   </Link>
@@ -172,12 +194,13 @@ export function AuthForm({ mode, token, appName }: AuthFormProps) {
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="At least 8 characters"
+                className="border-white/20 bg-white/10 text-white placeholder:text-white/40 focus-visible:border-white/50 focus-visible:ring-white/20"
               />
             </div>
           ) : null}
 
           {error ? (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-sm text-red-300">
               {error}
             </p>
           ) : null}
@@ -187,7 +210,7 @@ export function AuthForm({ mode, token, appName }: AuthFormProps) {
             </p>
           ) : null}
 
-          <Button type="submit" className="w-full" disabled={pending}>
+          <Button type="submit" className="w-full bg-white text-black hover:bg-white/90" disabled={pending}>
             {pending ? <Loader2 className="size-4 animate-spin" /> : null}
             {pending
               ? "Working…"
@@ -201,18 +224,18 @@ export function AuthForm({ mode, token, appName }: AuthFormProps) {
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-muted-foreground">
+        <p className="mt-6 text-center text-sm text-white/60">
           {mode === "sign-in" ? (
             <>
               No account?{" "}
-              <Link href="/auth/sign-up" className="font-medium text-foreground hover:underline">
+              <Link href="/auth/sign-up" className="font-medium text-white hover:underline">
                 Sign up
               </Link>
             </>
           ) : (
             <>
               Already have an account?{" "}
-              <Link href="/auth/sign-in" className="font-medium text-foreground hover:underline">
+              <Link href="/auth/sign-in" className="font-medium text-white hover:underline">
                 Sign in
               </Link>
             </>
