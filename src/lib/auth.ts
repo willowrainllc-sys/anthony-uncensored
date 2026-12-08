@@ -8,7 +8,13 @@ import { sendEmail } from "./email";
 const isProduction = process.env.NODE_ENV === "production";
 const emailConfigured = Boolean(process.env.RESEND_API_KEY);
 
+const envTrustedOrigins = process.env.BETTER_AUTH_TRUSTED_ORIGINS?.split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 export const auth = betterAuth({
+  baseURL: process.env.BETTER_AUTH_URL || undefined,
+  trustedOrigins: envTrustedOrigins?.length ? envTrustedOrigins : ["*"],
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: authSchema,
@@ -42,14 +48,15 @@ export const auth = betterAuth({
     },
   },
   plugins: [twoFactor()],
-  ...(isProduction
-    ? {}
-    : {
-        advanced: {
+  advanced: {
+    trustedProxyHeaders: true,
+    ...(isProduction
+      ? {}
+      : {
           defaultCookieAttributes: {
             sameSite: "none" as const,
             secure: true,
           },
-        },
-      }),
+        }),
+  },
 });
