@@ -6,6 +6,7 @@ import * as authSchema from "./auth-schema";
 import { sendEmail } from "./email";
 
 const isProduction = process.env.NODE_ENV === "production";
+const emailConfigured = Boolean(process.env.RESEND_API_KEY);
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -14,7 +15,7 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: true,
+    requireEmailVerification: emailConfigured,
     sendResetPassword: async ({ user, url }) => {
       await sendEmail({
         to: user.email,

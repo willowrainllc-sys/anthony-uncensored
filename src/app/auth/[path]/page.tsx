@@ -28,6 +28,11 @@ export default async function AuthPage({
   }
 
   return (
-    <AuthForm mode={path} token={token} appName={getSystemConfig().name} />
+    <AuthForm
+      mode={path}
+      token={token}
+      appName={getSystemConfig().name}
+      emailConfigured={Boolean(process.env.RESEND_API_KEY)}
+    />
   );
 }

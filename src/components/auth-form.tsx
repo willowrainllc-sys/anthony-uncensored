@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
@@ -16,13 +16,15 @@ interface AuthFormProps {
   mode: Mode;
   token?: string;
   appName: string;
+  emailConfigured: boolean;
 }
 
-export function AuthForm({ mode, token, appName }: AuthFormProps) {
+export function AuthForm({ mode, token, appName, emailConfigured }: AuthFormProps) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -45,6 +47,17 @@ export function AuthForm({ mode, token, appName }: AuthFormProps) {
     event.preventDefault();
     setError(null);
     setNotice(null);
+
+    if (
+      (mode === "sign-up" || mode === "reset-password") &&
+      password.length < 8
+    ) {
+      const message = "Password must be at least 8 characters.";
+      setError(message);
+      toast.error(message);
+      return;
+    }
+
     setPending(true);
 
     try {
@@ -55,11 +68,17 @@ export function AuthForm({ mode, token, appName }: AuthFormProps) {
           password,
         });
         if (signUpError) throw new Error(signUpError.message ?? "Could not sign up.");
-        setNotice(
-          "Account created. Check your email for the verification link, then sign in.",
-        );
-        toast.success("Account created. Verify your email to continue.");
-        setPending(false);
+        if (emailConfigured) {
+          setNotice(
+            "Account created. Check your email for the verification link, then sign in.",
+          );
+          toast.success("Account created. Verify your email to continue.");
+          setPending(false);
+          return;
+        }
+        toast.success("Account created. You're signed in.");
+        router.replace("/");
+        router.refresh();
         return;
       }
 
@@ -82,6 +101,13 @@ export function AuthForm({ mode, token, appName }: AuthFormProps) {
         });
         if (forgotError)
           throw new Error(forgotError.message ?? "Could not send the reset email.");
+        if (!emailConfigured) {
+          setNotice(
+            "Email delivery isn't set up on this deployment yet, so no message can arrive. Add a RESEND_API_KEY and EMAIL_FROM to enable reset emails.",
+          );
+          setPending(false);
+          return;
+        }
         setNotice("If that email has an account, a reset link is on its way.");
         toast.success("Reset link sent.");
         setPending(false);
@@ -183,19 +209,34 @@ export function AuthForm({ mode, token, appName }: AuthFormProps) {
                   </Link>
                 ) : null}
               </div>
-              <Input
-                id="password"
-                type="password"
-                autoComplete={
-                  mode === "sign-in" ? "current-password" : "new-password"
-                }
-                required
-                minLength={8}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="At least 8 characters"
-                className="border-white/20 bg-white/10 text-white placeholder:text-white/40 focus-visible:border-white/50 focus-visible:ring-white/20"
-              />
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={
+                    mode === "sign-in" ? "current-password" : "new-password"
+                  }
+                  required
+                  minLength={8}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="At least 8 characters"
+                  className="border-white/20 bg-white/10 pr-10 text-white placeholder:text-white/40 focus-visible:border-white/50 focus-visible:ring-white/20"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-white/50 transition-colors hover:text-white focus-visible:text-white focus-visible:outline-none"
+                >
+                  {showPassword ? (
+                    <EyeOff className="size-4" />
+                  ) : (
+                    <Eye className="size-4" />
+                  )}
+                </button>
+              </div>
             </div>
           ) : null}
 

@@ -32,6 +32,7 @@ export async function sendEmail({
 
   const apiKey = process.env.RESEND_API_KEY;
   if (apiKey) {
+    const from = process.env.EMAIL_FROM || "onboarding@resend.dev";
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -39,19 +40,21 @@ export async function sendEmail({
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: process.env.EMAIL_FROM,
+        from,
         to,
         subject,
         html,
       }),
     });
     if (!response.ok) {
-      console.error("[email] Resend rejected the message", await response.text());
+      const detail = await response.text();
+      console.error("[email] Resend rejected the message", detail);
+      throw new Error(`Email delivery failed: ${detail}`);
     }
     return;
   }
 
-  console.info(
-    `\n[email:console] To: ${to}\n[email:console] Subject: ${subject}\n[email:console] Link: ${url}\n`,
+  console.warn(
+    `[email:console] RESEND_API_KEY is not set; email to ${to} was not delivered. Link: ${url}`,
   );
 }
