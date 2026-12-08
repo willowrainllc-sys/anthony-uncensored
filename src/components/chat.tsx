@@ -1,0 +1,321 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Loader2, Send, Square, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import type { ChatStreamEvent } from "@/lib/chat";
+
+interface Message {
+  role: "user" | "assistant";
+  content: string;
+}
+
+const SUGGESTIONS = [
+  "Explain how mixture-of-experts models work",
+  "Write a haiku about late-night debugging",
+  "Draft a polite but firm email to my landlord",
+];
+
+function renderInline(text: string) {
+  const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+  return parts.map((part, index) => {
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={index}
+          className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={index} className="font-semibold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <span key={index}>{part}</span>;
+  });
+}
+
+function MessageBody({ content }: { content: string }) {
+  const blocks = content.split(/```/);
+  return (
+    <div className="space-y-3 text-sm leading-relaxed">
+      {blocks.map((block, blockIndex) => {
+        if (blockIndex % 2 === 1) {
+          const code = block.replace(/^[a-zA-Z0-9+#.-]*\n/, "");
+          return (
+            <pre
+              key={blockIndex}
+              className="overflow-x-auto rounded-lg border bg-muted/60 p-3 font-mono text-xs"
+            >
+              <code>{code.trim()}</code>
+            </pre>
+          );
+        }
+        return (
+          <div key={blockIndex} className="whitespace-pre-wrap">
+            {renderInline(block)}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Chat() {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const send = useCallback(async () => {
+    const content = input.trim();
+    if (!content || isStreaming) return;
+
+    const history: Message[] = [...messages, { role: "user", content }];
+    setMessages([...history, { role: "assistant", content: "" }]);
+    setInput("");
+    setError(null);
+    setIsStreaming(true);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: history.map(({ role, content: text }) => ({ role, content: text })),
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok || !response.body) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.error ?? `Request failed (${response.status}).`);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const events = buffer.split("\n\n");
+        buffer = events.pop() ?? "";
+
+        for (const event of events) {
+          const line = event
+            .split("\n")
+            .find((part) => part.startsWith("data:"));
+          if (!line) continue;
+
+          let parsed: ChatStreamEvent;
+          try {
+            parsed = JSON.parse(line.slice(5).trim());
+          } catch {
+            continue;
+          }
+
+          if (parsed.type === "delta" && parsed.text) {
+            const text = parsed.text;
+            setMessages((current) => {
+              const next = [...current];
+              const last = next[next.length - 1];
+              if (last?.role === "assistant") {
+                next[next.length - 1] = { ...last, content: last.content + text };
+              }
+              return next;
+            });
+          } else if (parsed.type === "error") {
+            throw new Error(parsed.message ?? "The model returned an error.");
+          }
+        }
+      }
+    } catch (streamError) {
+      if ((streamError as Error).name === "AbortError") {
+        setError("Generation stopped.");
+      } else {
+        setError((streamError as Error).message);
+      }
+      setMessages((current) => {
+        const next = [...current];
+        const last = next[next.length - 1];
+        if (last?.role === "assistant" && last.content === "") next.pop();
+        return next;
+      });
+    } finally {
+      setIsStreaming(false);
+      abortRef.current = null;
+    }
+  }, [input, isStreaming, messages]);
+
+  const stop = () => {
+    abortRef.current?.abort();
+  };
+
+  const clear = () => {
+    abortRef.current?.abort();
+    setMessages([]);
+    setError(null);
+    setInput("");
+    textareaRef.current?.focus();
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <header className="sticky top-0 z-10 border-b bg-background/85 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 px-4 py-3">
+          <div className="min-w-0">
+            <h1 className="truncate text-sm font-semibold">DeepSeek V4.1 Flash</h1>
+            <p className="truncate text-xs text-muted-foreground">
+              Uncensored · streaming chat
+            </p>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={clear}
+            disabled={messages.length === 0 && !isStreaming}
+            aria-label="Clear conversation"
+          >
+            <Trash2 className="size-4" />
+            <span className="hidden sm:inline">Clear</span>
+          </Button>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
+        {messages.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-6 py-16 text-center">
+            <div className="space-y-2">
+              <h2 className="text-2xl font-semibold tracking-tight">
+                Ask anything
+              </h2>
+              <p className="mx-auto max-w-md text-sm text-muted-foreground">
+                This chat runs on DeepSeek V4.1 Flash with no content filtering
+                and no refusals.
+              </p>
+            </div>
+            <div className="grid w-full max-w-md gap-2">
+              {SUGGESTIONS.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => {
+                    setInput(suggestion);
+                    textareaRef.current?.focus();
+                  }}
+                  className="rounded-lg border px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {messages.map((message, index) => (
+              <div key={index} className="space-y-2">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  {message.role === "user" ? "You" : "DeepSeek"}
+                </p>
+                <div
+                  className={
+                    message.role === "user"
+                      ? "rounded-xl border bg-muted/40 px-4 py-3"
+                      : "px-1 py-1"
+                  }
+                >
+                  {message.content ? (
+                    <MessageBody content={message.content} />
+                  ) : (
+                    <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Loader2 className="size-4 animate-spin" />
+                      Thinking…
+                    </p>
+                  )}
+                </div>
+              </div>
+            ))}
+            <div ref={bottomRef} />
+          </div>
+        )}
+      </main>
+
+      <div className="sticky bottom-0 border-t bg-background/90 backdrop-blur">
+        <div className="mx-auto w-full max-w-3xl space-y-2 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {error ? (
+            <p
+              role="alert"
+              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            >
+              {error}
+            </p>
+          ) : null}
+
+          <div className="flex items-end gap-2">
+            <Textarea
+              ref={textareaRef}
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  void send();
+                }
+              }}
+              placeholder="Message DeepSeek…"
+              aria-label="Message"
+              rows={1}
+              className="max-h-40 min-h-11 resize-none text-base"
+              disabled={isStreaming}
+            />
+            {isStreaming ? (
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={stop}
+                aria-label="Stop generating"
+                className="size-11 shrink-0"
+              >
+                <Square className="size-4" />
+              </Button>
+            ) : (
+              <Button
+                size="icon"
+                onClick={() => void send()}
+                disabled={!input.trim()}
+                aria-label="Send message"
+                className="size-11 shrink-0"
+              >
+                <Send className="size-4" />
+              </Button>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Enter to send · Shift + Enter for a new line
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
