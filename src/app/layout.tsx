@@ -15,9 +15,11 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+import { getSystemConfig } from "@/lib/system";
+
 export const metadata: Metadata = {
-  title: "DeepSeek V4.1 Flash Chat",
-  description: "Uncensored streaming chat powered by DeepSeek V4.1 Flash",
+  title: getSystemConfig().name,
+  description: getSystemConfig().tagline,
 };
 
 export default function RootLayout({
