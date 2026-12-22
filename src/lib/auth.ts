@@ -10,9 +10,24 @@ import { getSystemConfig } from "./system";
 const isProduction = process.env.NODE_ENV === "production";
 const emailConfigured = Boolean(process.env.RESEND_API_KEY);
 
+const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+
+export const googleEnabled = Boolean(googleClientId && googleClientSecret);
+
 export const auth = betterAuth({
   baseURL: getSiteUrl(),
   trustedOrigins: getTrustedOrigins(),
+  ...(googleEnabled
+    ? {
+        socialProviders: {
+          google: {
+            clientId: googleClientId!,
+            clientSecret: googleClientSecret!,
+          },
+        },
+      }
+    : {}),
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: authSchema,

@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { auth, googleEnabled } from "@/lib/auth";
 import { getSystemConfig } from "@/lib/system";
 import { AuthForm } from "@/components/auth-form";
 
@@ -33,6 +33,7 @@ export default async function AuthPage({
       token={token}
       appName={getSystemConfig().name}
       emailConfigured={Boolean(process.env.RESEND_API_KEY)}
+      googleEnabled={googleEnabled}
     />
   );
 }
