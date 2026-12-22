@@ -72,7 +72,7 @@ export function AccountMenu({
         <DropdownMenuItem asChild>
           <Link href="/account">
             <UserIcon className="size-4" />
-            Settings
+            Profile
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
