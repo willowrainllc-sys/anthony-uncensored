@@ -129,27 +129,58 @@ async function upstreamDetail(response: Response): Promise<string> {
   }
 }
 
+const FREE_MODELS = [
+  "openai-fast",
+  "openai",
+  "mistral",
+  "llama",
+  "gemini",
+  "deepseek",
+];
+
 async function fetchFreeAnswer(messages: ChatMessage[]): Promise<string> {
   const transcript = messages
     .slice(-12)
     .map((m) => `${m.role}: ${m.content}`)
     .join("\n")
     .slice(-6000);
-  const url =
-    "https://text.pollinations.ai/" +
-    encodeURIComponent(transcript) +
-    "?model=openai-fast&system=" +
-    encodeURIComponent(getSystemConfig().prompt.slice(0, 1000));
-  const response = await fetch(url, { cache: "no-store" });
-  if (!response.ok) {
+  const system = getSystemConfig().prompt.slice(0, 1000);
+  const errors: string[] = [];
+
+  // The public free tier intermittently rejects a single model alias (400) and
+  // shares a low per-IP limit across all models (402). Try aliases in turn so a
+  // broken alias still answers; a rate limit stops early since it is shared.
+  for (const model of FREE_MODELS) {
+    const url =
+      "https://text.pollinations.ai/" +
+      encodeURIComponent(transcript) +
+      "?model=" +
+      encodeURIComponent(model) +
+      "&system=" +
+      encodeURIComponent(system);
+    let response: Response;
+    try {
+      response = await fetch(url, { cache: "no-store" });
+    } catch {
+      errors.push(`${model}:network`);
+      continue;
+    }
+    if (response.ok) {
+      const text = (await response.text()).trim();
+      if (text) return text;
+      errors.push(`${model}:empty`);
+      continue;
+    }
     const detail = await upstreamDetail(response);
-    throw new Error(
-      `Free model returned ${response.status}${detail ? `: ${detail}` : ""}`,
-    );
+    errors.push(`${model}:${response.status}`);
+    if (response.status === 402 || response.status === 429) {
+      throw new Error(`Free tier is rate limited. ${detail}`.slice(0, 240));
+    }
   }
-  const text = (await response.text()).trim();
-  if (!text) throw new Error("Free model returned no text");
-  return text;
+
+  throw new Error(
+    `Free models unavailable (${errors.join(", ")}).`.slice(0, 240),
+  );
 }
 
 function streamTextAnswer(
