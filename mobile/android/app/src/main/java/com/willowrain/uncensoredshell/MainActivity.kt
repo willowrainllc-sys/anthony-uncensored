@@ -14,8 +14,7 @@ import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 
 /**
  * Native Play shell for Anthony + Freechat Uncensored (flavors).
- * Terms (both): 7-day free trial, card required, cancel in trial no charge,
- * auto-renews $15/month unlimited. Play products must be created in Play
+ * Terms (both): free 10 chats/day, then $15/month unlimited, no trial. Play products must be created in Play
  * Console before purchase works; see mobile/android/README.md.
  */
 class MainActivity : AppCompatActivity(), PurchasesUpdatedListener {

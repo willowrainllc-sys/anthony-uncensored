@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { resolveSession } from "@/lib/session";
 import { getBillingStatus } from "@/lib/billing";
+import { quotaCookieValue, readQuota } from "@/lib/free-quota";
 import { getChatStore } from "@/lib/chat-store";
 import {
   isChatMessage,
@@ -114,7 +115,7 @@ function streamMedia({
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     },
-  });
+  }));
 }
 
 
@@ -210,7 +211,7 @@ function streamTextAnswer(
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     },
-  });
+  }));
 }
 
 export async function POST(request: NextRequest) {
@@ -219,16 +220,22 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "Sign in to chat." }, { status: 401 });
   }
   const access = await getBillingStatus(session);
-  if (!access.hasAccess) {
+  const quota = readQuota(request.headers.get("cookie"), session.ownerKey, request.headers.get("x-timezone"));
+  const subscribed = access.reason === "subscribed";
+  if (!subscribed && quota.remaining <= 0) {
     return Response.json(
-      {
-        error:
-          "Your free trial has ended. Subscribe to keep chatting, coding and creating images.",
-        code: "TRIAL_EXPIRED",
-      },
+      { error: "You used your 10 free chats today. Upgrade to Pro for unlimited chats, or come back after midnight.", code: "FREE_LIMIT", quota },
       { status: 402 },
     );
   }
+  const withQuota = (res: Response) => {
+    if (!subscribed) {
+      const next = { ...quota, used: quota.used + 1, remaining: Math.max(0, quota.remaining - 1) };
+      res.headers.append("Set-Cookie", quotaCookieValue(next, session.ownerKey));
+      res.headers.set("X-Free-Remaining", String(next.remaining));
+    }
+    return res;
+  };
   const store = getChatStore(session);
 
   let body: unknown;
@@ -321,14 +328,14 @@ export async function POST(request: NextRequest) {
       chosen?.modality === "image"
         ? chosen.id
         : options.find((o) => o.modality === "image" && o.status === "ready")?.id;
-    return streamMedia({
+    return withQuota(streamMedia({
       kind: mediaKind,
       prompt: extractPrompt(lastUserMessage.content),
       sessionId: persistedSessionId,
       hasToken: Boolean(getHfToken()),
       imageModel: chosenImage,
       append: (message) => store.append(persistedSessionId, message),
-    });
+    }));
   }
 
   const chatModel: ModelOption | null =
@@ -346,12 +353,12 @@ export async function POST(request: NextRequest) {
   if (chatModel.provider === "free") {
     try {
       const answer = await fetchFreeAnswer(messages);
-      return streamTextAnswer(
+      return withQuota(streamTextAnswer(
         answer,
         persistedSessionId,
         chatModel.label,
         (message) => store.append(persistedSessionId, message),
-      );
+      ));
     } catch (error) {
       return Response.json(
         {
@@ -371,12 +378,12 @@ export async function POST(request: NextRequest) {
     const e = error as ModelUnavailableError;
     try {
       const answer = await fetchFreeAnswer(messages);
-      return streamTextAnswer(
+      return withQuota(streamTextAnswer(
         answer,
         persistedSessionId,
         "Free public chat",
         (message) => store.append(persistedSessionId, message),
-      );
+      ));
     } catch (error) {
       return Response.json(
         {
@@ -426,12 +433,12 @@ export async function POST(request: NextRequest) {
     const detail = upstream.ok ? "empty body" : await upstreamDetail(upstream);
     try {
       const answer = await fetchFreeAnswer(messages);
-      return streamTextAnswer(
+      return withQuota(streamTextAnswer(
         answer,
         persistedSessionId,
         "Free public chat",
         (message) => store.append(persistedSessionId, message),
-      );
+      ));
     } catch (error) {
       return Response.json(
         {
@@ -529,12 +536,12 @@ export async function POST(request: NextRequest) {
     },
   });
 
-  return new Response(stream, {
+  return withQuota(new Response(stream, {
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     },
-  });
+  }));
 }

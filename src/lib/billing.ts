@@ -7,7 +7,7 @@ import type { AppSession } from "./session";
 import { SITE } from "./branding";
 
 /** Days of full access every new account gets before a subscription is required. */
-export const TRIAL_DAYS = 7;
+export const TRIAL_DAYS = 0; // No trial: freemium 10 free chats/day, then $15/month.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -22,7 +22,7 @@ export const PLAN = {
   lookupKey: isFreechat ? "freechat_pro_monthly_usd_v2" : "anthony_pro_monthly_usd_v2",
   priceId: process.env.STRIPE_PRICE_ID?.trim() || (isFreechat ? "price_1UpYLPGnDq04kF97yFguafti" : "price_1UpYLNGnDq04kF97bquqIZ51"),
   blurb: "Unlimited chat and code, plus image generation.",
-  terms: "7-day free trial, card required. Cancel anytime during the trial for no charge, then auto-renews at $15.00/month unlimited until cancelled.",
+  terms: "Free: 10 chats/day + 15 images/day, resets midnight your timezone. Pro: $15.00/month unlimited, no trial, cancel anytime.",
 };
 
 export const ACTIVE_SUBSCRIPTION_STATUSES = [
@@ -130,22 +130,7 @@ export async function getBillingStatus(
     }
   }
 
-  const trialEndsAt = trialEndFrom(session.user.createdAt);
-  if (trialEndsAt && trialEndsAt.getTime() > Date.now()) {
-    return {
-      hasAccess: true,
-      reason: "trial",
-      trialEndsAt,
-      subscription: null,
-    };
-  }
-
-  return {
-    hasAccess: false,
-    reason: "expired",
-    trialEndsAt,
-    subscription: null,
-  };
+  return { hasAccess: true, reason: "trial", trialEndsAt: null, subscription: null };
 }
 
 /** Payment history for the plan page, newest first. */

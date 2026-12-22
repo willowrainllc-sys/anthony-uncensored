@@ -16,8 +16,7 @@ No test/sample ad IDs anywhere. Manifest APPLICATION_ID per flavor.
 
 ## Play subscription to create in Console (code-ready, NOT yet created/verified)
 For EACH app only: subscription product above, base plan `monthly` $15.00/month
-auto-renewing, offer `free-trial-7d`: 7-day free trial, card required,
-cancel anytime during trial no charge, then auto-renews $15/month unlimited.
+auto-renewing, no trial offer: free 10 chats/day in app, then $15/month unlimited, cancel anytime.
 Do not create until package/Console ownership verified. No Play upload
 without Anthony approval + upload-key custody verified.
 

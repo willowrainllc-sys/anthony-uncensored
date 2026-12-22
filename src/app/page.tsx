@@ -25,11 +25,7 @@ export default async function Home() {
     const planLabel =
       billing.reason === "subscribed"
         ? `${SITE.shortName} Pro`
-        : billing.reason === "trial" && billing.trialEndsAt
-          ? `Free trial · ${Math.max(
-              1,
-              Math.ceil((billing.trialEndsAt.getTime() - Date.now()) / 86_400_000),
-            )} day(s) left`
+        : "Free · 10 chats/day"
           : null;
     return (
       <Chat

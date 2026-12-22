@@ -5,6 +5,7 @@ import { getBillingStatus } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { chatMessages } from "@/lib/chat-schema";
 import { generateImage } from "@/lib/media";
+import { quotaCookieValue, readQuota } from "@/lib/free-quota";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,15 +18,10 @@ export async function POST(request: NextRequest) {
   }
 
   const access = await getBillingStatus(session);
-  if (!access.hasAccess) {
-    return Response.json(
-      {
-        error:
-          "Your free trial has ended. Subscribe to generate images.",
-        code: "TRIAL_EXPIRED",
-      },
-      { status: 402 },
-    );
+  const quota = readQuota(request.headers.get("cookie"), session.ownerKey, request.headers.get("x-timezone"));
+  const subscribed = access.reason === "subscribed";
+  if (!subscribed && quota.imagesRemaining <= 0) {
+    return Response.json({ error: "You used your 15 free images today. Upgrade to Pro for unlimited, or come back after midnight.", code: "FREE_IMAGE_LIMIT", quota }, { status: 402 });
   }
 
   let body: { prompt?: unknown; size?: unknown; messageId?: unknown; model?: unknown };
@@ -72,7 +68,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return Response.json(image);
+    const res = Response.json(image);
+    if (!subscribed) res.headers.append("Set-Cookie", quotaCookieValue({ ...quota, imagesUsed: quota.imagesUsed + 1, imagesRemaining: Math.max(0, quota.imagesRemaining - 1) }, session.ownerKey));
+    return res;
   } catch (error) {
     return Response.json({ error: (error as Error).message }, { status: 502 });
   }

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { resolveSession } from "@/lib/session";
-import { getBillingStatus, PLAN, TRIAL_DAYS } from "@/lib/billing";
+import { getBillingStatus, PLAN } from "@/lib/billing";
 import { getStripe, getOrCreatePriceId } from "@/lib/stripe";
 
 export const runtime = "nodejs";
@@ -53,8 +53,6 @@ export async function POST(request: NextRequest) {
       allow_promotion_codes: true,
       payment_method_collection: "always",
       subscription_data: {
-        trial_period_days: TRIAL_DAYS,
-        trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
         metadata: {
           ownerKey: session.ownerKey,
           productId: PLAN.id,

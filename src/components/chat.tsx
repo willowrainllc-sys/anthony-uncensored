@@ -152,7 +152,10 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [paywalled, setPaywalled] = useState(!hasAccess);
+  const [paywalled, setPaywalled] = useState(false);
+  const [freeRemaining, setFreeRemaining] = useState<number | null>(null);
+  const [freeImages, setFreeImages] = useState<number | null>(null);
+  useEffect(() => { fetch("/api/quota", { headers: { "x-timezone": Intl.DateTimeFormat().resolvedOptions().timeZone } }).then(r => r.ok ? r.json() : null).then(d => { if (d) { setFreeRemaining(d.remaining); setFreeImages(d.imagesRemaining); } }).catch(() => {}); }, [messages.length]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -252,7 +255,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-timezone": Intl.DateTimeFormat().resolvedOptions().timeZone },
         body: JSON.stringify({
           sessionId: activeId,
           model: modelId,
@@ -263,7 +266,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
 
       if (!response.ok || !response.body) {
         const payload = await response.json().catch(() => null);
-        if (payload?.code === "TRIAL_EXPIRED") {
+        if (payload?.code === "FREE_LIMIT" || payload?.code === "TRIAL_EXPIRED") {
           setPaywalled(true);
         }
         throw new Error(payload?.error ?? `Request failed (${response.status}).`);
@@ -517,22 +520,23 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
             {paywalled ? (
               <div className="rounded-xl border border-brand/30 bg-brand/[0.06] p-4 text-center">
                 <p className="text-sm font-medium text-foreground">
-                  Your free trial has ended
+                  You used your 10 free chats today
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Subscribe to keep unlimited chat, code and image generation.
+                  Upgrade to Pro ($15/month) for unlimited, or come back after midnight.
                 </p>
                 <Link
                   href="/billing"
                   className="brand-btn mt-3 inline-flex min-h-10 items-center justify-center rounded-lg px-5 text-sm font-semibold"
                 >
-                  View plans
+                  Upgrade to Pro
                 </Link>
               </div>
             ) : null}
             <div className={`flex items-end gap-2${paywalled ? " hidden" : ""}`}>
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div className="flex items-center gap-2">
+                  {freeRemaining !== null ? <span className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground">{freeRemaining}/10 chats · {freeImages ?? 15}/15 images today</span> : null}
                   <a href="/connectors" className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">Connectors</a>
                   <ModelPicker
                     value={modelId}
