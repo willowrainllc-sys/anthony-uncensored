@@ -333,3 +333,36 @@ export function shellStatus(userId: string) {
     workdir: WORKDIR,
   };
 }
+
+/** Raw interactive session for xterm.js: resident pwsh, input/output streams. */
+interface PtySession { child: ChildProcessWithoutNullStreams; buffer: string; seq: number; cols: number; rows: number; }
+const ptySessions = new Map<string, PtySession>();
+export async function ptyWrite(userId: string, data: string) {
+  let s = ptySessions.get(userId);
+  if (!s || s.child.killed) {
+    const pwsh = await ensurePwsh();
+    const child = spawn(/*turbopackIgnore: true*/ pwsh, ["-NoLogo", "-NoProfile", "-NoExit", "-Command", "-"], {
+      cwd: userWorkdir(userId),
+      env: { PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin", HOME: userWorkdir(userId), TERM: "xterm-256color", NO_COLOR: "0" },
+    });
+    s = { child, buffer: "", seq: 0, cols: 80, rows: 24 };
+    const push = (chunk: Buffer) => { if (!s) return; s.buffer += chunk.toString("utf8"); s.seq += chunk.length; if (s.buffer.length > 200000) s.buffer = s.buffer.slice(-200000); };
+    child.stdout.on("data", push);
+    child.stderr.on("data", push);
+    ptySessions.set(userId, s);
+    child.stdin.write("function prompt { \"PS $($PWD.Path)> \" }\n");
+  }
+  if (data === "\x03") { s.child.kill("SIGINT"); return; }
+  s.child.stdin.write(data);
+}
+export function ptyRead(userId: string, since: number) {
+  const s = ptySessions.get(userId);
+  if (!s) return { output: "", seq: 0 };
+  const start = Math.max(0, s.buffer.length - (s.seq - since));
+  return { output: since === 0 ? s.buffer : s.buffer.slice(start), seq: s.seq };
+}
+export function ptyResize(userId: string, cols: number, rows: number) {
+  const s = ptySessions.get(userId);
+  if (s) { s.cols = cols; s.rows = rows; }
+  return { cols, rows };
+}
