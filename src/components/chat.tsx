@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Compass,
   History,
   Home,
   Loader2,
@@ -11,12 +10,14 @@ import {
   Send,
   Settings,
   Square,
+  Terminal as TerminalIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Sidebar } from "@/components/sidebar";
 import { AccountMenu } from "@/components/account-menu";
+import { TerminalPanel } from "@/components/terminal";
 import { BrandLockup, LogoMark } from "@/components/brand";
 import type { ChatStreamEvent, SessionSummary } from "@/lib/chat";
 
@@ -94,6 +95,7 @@ export function Chat({ name, tagline, user }: ChatProps) {
   const [error, setError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [terminalOpen, setTerminalOpen] = useState(false);
 
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
@@ -297,6 +299,16 @@ export function Chat({ name, tagline, user }: ChatProps) {
             </div>
             <div className="flex items-center gap-1.5">
               <Button
+                variant={terminalOpen ? "secondary" : "ghost"}
+                size="icon"
+                onClick={() => setTerminalOpen((value) => !value)}
+                aria-label={terminalOpen ? "Hide terminal" : "Open terminal"}
+                aria-pressed={terminalOpen}
+                className="size-10"
+              >
+                <TerminalIcon className="size-5" />
+              </Button>
+              <Button
                 variant="ghost"
                 size="icon"
                 onClick={newChat}
@@ -467,10 +479,10 @@ export function Chat({ name, tagline, user }: ChatProps) {
                 onClick: newChat,
               },
               {
-                label: "Explore",
-                icon: Compass,
-                active: false,
-                onClick: () => textareaRef.current?.focus(),
+                label: "Terminal",
+                icon: TerminalIcon,
+                active: terminalOpen,
+                onClick: () => setTerminalOpen((value) => !value),
               },
               {
                 label: "History",
@@ -506,6 +518,12 @@ export function Chat({ name, tagline, user }: ChatProps) {
           </div>
         </nav>
       </div>
+
+      <TerminalPanel
+        open={terminalOpen}
+        onClose={() => setTerminalOpen(false)}
+        userEmail={user.email}
+      />
     </div>
   );
 }

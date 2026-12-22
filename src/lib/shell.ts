@@ -1,0 +1,247 @@
+import "server-only";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import fs from "node:fs";
+
+const PWSH_PATH =
+  process.env.PWSH_PATH ?? "/home/user/.local/pwsh/pwsh";
+const WORKDIR = process.env.SHELL_WORKDIR ?? process.cwd();
+const IDLE_MS = 15 * 60 * 1000;
+const COMMAND_TIMEOUT_MS = 180_000;
+const MAX_OUTPUT_BYTES = 200_000;
+const SENTINEL = "__AU_DONE__";
+const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][AB012]/g;
+
+export interface ShellResult {
+  command: string;
+  output: string;
+  cwd: string;
+  exitCode: number;
+  truncated: boolean;
+  durationMs: number;
+}
+
+interface Job {
+  id: number;
+  command: string;
+  resolve: (result: ShellResult) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+  startedAt: number;
+}
+
+class ShellSession {
+  readonly userId: string;
+  readonly startedAt = Date.now();
+  lastUsed = Date.now();
+
+  private child: ChildProcessWithoutNullStreams | null = null;
+  private buffer = "";
+  private job: Job | null = null;
+  private seq = 0;
+  private exited = false;
+
+  constructor(userId: string) {
+    this.userId = userId;
+  }
+
+  private ensure(): ChildProcessWithoutNullStreams {
+    if (this.child && !this.exited) return this.child;
+    if (!fs.existsSync(PWSH_PATH)) {
+      throw new Error(
+        "PowerShell is not installed on this server. Run scripts/install-pwsh.sh.",
+      );
+    }
+    const child = spawn(
+      PWSH_PATH,
+      ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"],
+      {
+        cwd: fs.existsSync(WORKDIR) ? WORKDIR : process.cwd(),
+        env: {
+          ...process.env,
+          TERM: "dumb",
+          NO_COLOR: "1",
+          PSStyle: "PlainText",
+        },
+      },
+    );
+    child.stdout.on("data", (chunk: Buffer) => this.onData(chunk));
+    child.stderr.on("data", (chunk: Buffer) => this.onData(chunk));
+    child.on("exit", () => {
+      this.exited = true;
+      this.rejectJob(new Error("The PowerShell session ended."));
+    });
+    child.on("error", (error) => {
+      this.exited = true;
+      this.rejectJob(new Error(error.message));
+    });
+    this.child = child;
+    return child;
+  }
+
+  private rejectJob(error: Error) {
+    if (!this.job) return;
+    clearTimeout(this.job.timer);
+    this.job.reject(error);
+    this.job = null;
+  }
+
+  private onData(chunk: Buffer) {
+    this.buffer += chunk.toString("utf8");
+    if (this.buffer.length > MAX_OUTPUT_BYTES * 2) {
+      this.buffer = this.buffer.slice(-MAX_OUTPUT_BYTES);
+    }
+    const job = this.job;
+    if (!job) return;
+
+    const pattern = new RegExp(`${SENTINEL}:${job.id}:(ok|fail):(.*)`);
+    const match = pattern.exec(this.buffer);
+    if (!match) return;
+
+    const index = match.index;
+    const rawOutput = this.buffer.slice(0, index);
+    this.buffer = this.buffer.slice(index + match[0].length);
+
+    clearTimeout(job.timer);
+    this.job = null;
+
+    const clean = this.clean(rawOutput);
+    job.resolve({
+      command: job.command,
+      output: clean.text,
+      cwd: (match[2] ?? "").trim() || WORKDIR,
+      exitCode: match[1] === "ok" ? 0 : 1,
+      truncated: clean.truncated,
+      durationMs: Date.now() - job.startedAt,
+    });
+  }
+
+  private clean(raw: string) {
+    let text = raw.replace(ANSI, "").replace(/\r\n/g, "\n").replace(/\r/g, "");
+    text = text.replace(/^\s*\n/, "");
+    const bytes = Buffer.byteLength(text, "utf8");
+    if (bytes <= MAX_OUTPUT_BYTES) return { text, truncated: false };
+    const clipped = text.slice(-MAX_OUTPUT_BYTES);
+    return {
+      text: `…output truncated to the last ${Math.round(MAX_OUTPUT_BYTES / 1000)} KB…\n${clipped}`,
+      truncated: true,
+    };
+  }
+
+  run(command: string): Promise<ShellResult> {
+    if (this.job) {
+      return Promise.reject(
+        new Error("A command is still running. Wait for it or stop it first."),
+      );
+    }
+    const child = this.ensure();
+    if (this.exited) {
+      return Promise.reject(new Error("The PowerShell session is not running."));
+    }
+
+    this.lastUsed = Date.now();
+    this.seq += 1;
+    const id = this.seq;
+
+    return new Promise<ShellResult>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.job = null;
+        this.restart();
+        reject(
+          new Error(
+            `Command timed out after ${COMMAND_TIMEOUT_MS / 1000}s and the session restarted.`,
+          ),
+        );
+      }, COMMAND_TIMEOUT_MS);
+
+      this.job = {
+        id,
+        command,
+        resolve,
+        reject,
+        timer,
+        startedAt: Date.now(),
+      };
+
+      try {
+        child.stdin.write(`${command}\n`);
+        child.stdin.write(
+          `Write-Host "${SENTINEL}:${id}:$(if($?){'ok'}else{'fail'}):$($PWD.Path)"\n`,
+        );
+      } catch (error) {
+        clearTimeout(timer);
+        this.job = null;
+        reject(new Error((error as Error).message));
+      }
+    });
+  }
+
+  interrupt() {
+    if (!this.child || this.exited) return;
+    this.restart();
+  }
+
+  restart() {
+    if (this.job) {
+      clearTimeout(this.job.timer);
+      this.job.reject(new Error("Session restarted."));
+      this.job = null;
+    }
+    this.buffer = "";
+    this.exited = true;
+    this.child?.kill("SIGKILL");
+    this.child = null;
+  }
+
+  isIdle() {
+    return !this.job && Date.now() - this.lastUsed > IDLE_MS;
+  }
+
+  get busy() {
+    return this.job !== null;
+  }
+}
+
+const globalShells = globalThis as unknown as {
+  __auShells?: Map<string, ShellSession>;
+};
+
+const shells: Map<string, ShellSession> =
+  globalShells.__auShells ?? new Map<string, ShellSession>();
+globalShells.__auShells = shells;
+
+function prune() {
+  for (const [userId, session] of shells) {
+    if (session.isIdle()) {
+      session.restart();
+      shells.delete(userId);
+    }
+  }
+}
+
+export function getShell(userId: string) {
+  prune();
+  let session = shells.get(userId);
+  if (!session) {
+    session = new ShellSession(userId);
+    shells.set(userId, session);
+  }
+  return session;
+}
+
+export function resetShell(userId: string) {
+  const session = shells.get(userId);
+  if (!session) return false;
+  session.restart();
+  shells.delete(userId);
+  return true;
+}
+
+export function shellStatus(userId: string) {
+  const session = shells.get(userId);
+  return {
+    installed: fs.existsSync(PWSH_PATH),
+    running: Boolean(session),
+    busy: session?.busy ?? false,
+    workdir: WORKDIR,
+  };
+}
