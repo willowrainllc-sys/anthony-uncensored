@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Companion</title>
+<style>
+  body { font-family: system-ui, sans-serif; width: 300px; margin: 0; padding: 16px; background: #0b1220; color: #e5edff; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  p { font-size: 12px; opacity: .8; line-height: 1.5; }
+  label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .7; }
+  select, input { width: 100%; box-sizing: border-box; margin: 4px 0 10px; padding: 9px; border-radius: 8px; border: 1px solid #334155; background: #111a2e; color: inherit; }
+  button { width: 100%; padding: 10px; border: 0; border-radius: 8px; font-weight: 600; cursor: pointer; background: #2563eb; color: #fff; }
+  button.secondary { background: transparent; border: 1px solid #334155; color: inherit; margin-top: 8px; }
+  #status { font-size: 12px; margin-top: 10px; white-space: pre-wrap; }
+  .lime { color: #a3e635; }
+</style>
+</head>
+<body>
+  <h1>Anthony / FreeChat Companion</h1>
+  <p>Pair this browser with your account. Get a one-time code at <b>/remote</b> while signed in, then enter it here.</p>
+  <label for="server">App</label>
+  <select id="server">
+    <option value="https://anthonyuncensored.com">Anthony Uncensored</option>
+    <option value="https://freechatuncensored.com">FreeChat Uncensored</option>
+  </select>
+  <label for="code">Pairing code</label>
+  <input id="code" placeholder="ABC12345" autocomplete="off" style="text-transform:uppercase">
+  <button id="pair">Pair this browser</button>
+  <button id="disconnect" class="secondary">Disconnect</button>
+  <div id="status">Checking status…</div>
+  <script src="popup.js"></script>
+</body>
+</html>
