@@ -1,5 +1,7 @@
 import "server-only";
-import { spawn, execFile } from "node:child_process";
+import { spawn } from "node:child_process";
+import zlib from "node:zlib";
+import { Readable } from "node:stream";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -38,6 +40,75 @@ export const SHELL_STATE_COOKIE = "au-shell-state";
 
 let pwshPromise: Promise<string> | null = null;
 
+/**
+ * Minimal streaming tar.gz extractor. Serverless images (Vercel) have no
+ * /bin/tar, which is why the previous download-and-extract path always
+ * failed live with `spawn /bin/tar ENOENT`.
+ */
+async function extractTarGz(body: ReadableStream<Uint8Array>, dest: string) {
+  const gunzip = zlib.createGunzip();
+  Readable.fromWeb(body as never).pipe(gunzip);
+  let buffer = Buffer.alloc(0);
+  let fileRemaining = 0;
+  let filePad = 0;
+  let fileStream: fs.WriteStream | null = null;
+  const skipLocales = /^(cs|de|es|fr|it|ja|ko|pl|pt-BR|ru|tr|zh-Hans|zh-Hant)\//;
+  const closeFile = async () => {
+    if (fileStream) {
+      const stream = fileStream;
+      fileStream = null;
+      await new Promise<void>((resolve) => stream.end(() => resolve()));
+    }
+  };
+  for await (const chunk of gunzip) {
+    buffer = Buffer.concat([buffer, chunk as Buffer]);
+    for (;;) {
+      if (fileRemaining > 0 || filePad > 0) {
+        if (buffer.length === 0) break;
+        if (fileRemaining > 0) {
+          const take = Math.min(fileRemaining, buffer.length);
+          if (fileStream) fileStream.write(buffer.subarray(0, take));
+          buffer = buffer.subarray(take);
+          fileRemaining -= take;
+          if (fileRemaining === 0) await closeFile();
+        } else {
+          const take = Math.min(filePad, buffer.length);
+          buffer = buffer.subarray(take);
+          filePad -= take;
+        }
+        continue;
+      }
+      if (buffer.length < 512) break;
+      const header = buffer.subarray(0, 512);
+      buffer = buffer.subarray(512);
+      const name = header.subarray(0, 100).toString("utf8").replace(/\0.*$/, "");
+      if (!name) continue; // end-of-archive zero block
+      const prefix = header.subarray(345, 500).toString("utf8").replace(/\0.*$/, "");
+      const fullName = prefix ? `${prefix}/${name}` : name;
+      const size = parseInt(header.subarray(124, 136).toString("utf8").trim() || "0", 8) || 0;
+      const mode = parseInt(header.subarray(100, 108).toString("utf8").trim() || "644", 8) || 0o644;
+      const type = String.fromCharCode(header[156] || 48);
+      fileRemaining = size;
+      filePad = (512 - (size % 512)) % 512;
+      const rel = safeRel(fullName.replace(/\/$/, ""));
+      if (!rel || skipLocales.test(fullName)) {
+        fileStream = null; // discard this entry's bytes
+      } else if (type === "5") {
+        fs.mkdirSync(path.join(dest, rel), { recursive: true });
+        fileStream = null;
+      } else if (type === "0" || type === "\0") {
+        const outPath = path.join(dest, rel);
+        fs.mkdirSync(path.dirname(outPath), { recursive: true });
+        fileStream = fs.createWriteStream(outPath, { mode });
+      } else {
+        fileStream = null; // links etc.: not present in the pwsh tarball
+      }
+      if (fileRemaining === 0 && fileStream) await closeFile();
+    }
+  }
+  await closeFile();
+}
+
 /** Real PowerShell Core: installed pwsh, else official release cached in /tmp. */
 export function ensurePwsh(): Promise<string> {
   for (const candidate of PWSH_CANDIDATES) {
@@ -48,35 +119,19 @@ export function ensurePwsh(): Promise<string> {
       const version = process.env.PWSH_VERSION?.trim() || "7.4.6";
       const url = `https://github.com/PowerShell/PowerShell/releases/download/v${version}/powershell-${version}-linux-x64.tar.gz`;
       const res = await fetch(url, { signal: AbortSignal.timeout(90_000) });
-      if (!res.ok) throw new Error(`PowerShell download failed (${res.status}).`);
+      if (!res.ok || !res.body) throw new Error(`PowerShell download failed (${res.status}).`);
       const tmpDir = `/tmp/pwsh-dl-${crypto.randomBytes(6).toString("hex")}`;
       fs.mkdirSync(tmpDir, { recursive: true });
-      const tarPath = `${tmpDir}.tar.gz`;
-      fs.writeFileSync(tarPath, Buffer.from(await res.arrayBuffer()));
-      await new Promise<void>((resolve, reject) =>
-        execFile("/bin/tar", ["-xzf", tarPath, "-C", tmpDir], (e) =>
-          e ? reject(e) : resolve(),
-        ),
-      );
+      await extractTarGz(res.body, tmpDir);
       fs.chmodSync(`${tmpDir}/pwsh`, 0o755);
-      fs.mkdirSync("/tmp/pwsh", { recursive: true });
       try {
-        fs.renameSync(tmpDir, "/tmp/pwsh-installed");
-        fs.renameSync("/tmp/pwsh-installed/pwsh", PWSH_RUNTIME);
-        // Move the rest of the runtime alongside the binary.
-        for (const entry of fs.readdirSync("/tmp/pwsh-installed")) {
-          const dest = `/tmp/pwsh/${entry}`;
-          if (!fs.existsSync(dest)) fs.renameSync(`/tmp/pwsh-installed/${entry}`, dest);
-        }
+        fs.renameSync(tmpDir, "/tmp/pwsh");
+        return PWSH_RUNTIME;
       } catch {
-        // Another instance/request won the race; use whatever landed.
-        if (!fs.existsSync(PWSH_RUNTIME)) {
-          // Fall back to this request's own extracted copy.
-          return `${tmpDir}/pwsh`;
-        }
+        // Another request won the race, or /tmp/pwsh exists partially.
+        if (fs.existsSync(PWSH_RUNTIME)) return PWSH_RUNTIME;
+        return `${tmpDir}/pwsh`;
       }
-      fs.chmodSync(PWSH_RUNTIME, 0o755);
-      return PWSH_RUNTIME;
     })().catch((e) => {
       pwshPromise = null;
       throw e;
