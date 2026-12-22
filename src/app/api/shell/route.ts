@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { resolveSession } from "@/lib/session";
-import { getShell, ptyRead, ptyResize, ptyWrite, resetShell, shellStatus } from "@/lib/shell";
+import { ensurePty, getShell, ptyRead, ptyResize, ptyWrite, resetShell, shellStatus } from "@/lib/shell";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +12,7 @@ export async function GET(request: NextRequest) {
     return Response.json({ error: "Not signed in." }, { status: 401 });
   }
   const since = Number(request.nextUrl.searchParams.get("since") || 0);
+  await ensurePty(session.user.id).catch(() => null);
   return Response.json({ ...shellStatus(session.user.id), ...ptyRead(session.user.id, since) });
 }
 

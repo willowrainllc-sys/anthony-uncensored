@@ -232,11 +232,14 @@ export async function POST(request: NextRequest) {
       { status: 402 },
     );
   }
-  const withQuota = (res: Response) => {
+  const withQuota = (res: Response, kind?: "image" | "video" | null) => {
     if (!subscribed) {
-      const next = { ...quota, used: quota.used + 1, remaining: Math.max(0, quota.remaining - 1) };
+      const next = { ...quota, used: quota.used + 1, remaining: Math.max(0, quota.remaining - 1),
+        imagesUsed: kind === "image" ? quota.imagesUsed + 1 : quota.imagesUsed,
+        imagesRemaining: kind === "image" ? Math.max(0, quota.imagesRemaining - 1) : quota.imagesRemaining };
       res.headers.append("Set-Cookie", quotaCookieValue(next, session.ownerKey));
       res.headers.set("X-Free-Remaining", String(next.remaining));
+      res.headers.set("X-Free-Images-Remaining", String(next.imagesRemaining));
     }
     return res;
   };
@@ -328,6 +331,9 @@ export async function POST(request: NextRequest) {
         : detectMediaIntent(lastUserMessage.content);
 
   if (mediaKind) {
+    if (mediaKind === "image" && !subscribed && quota.imagesRemaining <= 0) {
+      return Response.json({ error: "You used your 15 free images today. Upgrade to Pro for unlimited, or come back after midnight.", code: "FREE_IMAGE_LIMIT", quota }, { status: 402 });
+    }
     const chosenImage =
       chosen?.modality === "image"
         ? chosen.id
@@ -339,7 +345,7 @@ export async function POST(request: NextRequest) {
       hasToken: Boolean(getHfToken()),
       imageModel: chosenImage,
       append: (message) => store.append(persistedSessionId, message),
-    }));
+    }), mediaKind);
   }
 
   const chatModel: ModelOption | null =

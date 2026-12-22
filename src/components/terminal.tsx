@@ -25,9 +25,15 @@ export function TerminalPanel({ open, onClose, userEmail }: { open: boolean; onC
       void sendResize();
       const onResize = () => { fit.fit(); void sendResize(); };
       window.addEventListener("resize", onResize);
-      const sub = term.onData((data) => {
-        void fetch("/api/shell", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "input", data }) }).catch(() => {});
-      });
+      term.focus();
+      let pending = ""; let sending = false;
+      const flush = async () => {
+        if (sending || !pending) return; sending = true;
+        const data = pending; pending = "";
+        try { await fetch("/api/shell", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "input", data }) }); } catch {}
+        sending = false; void flush();
+      };
+      const sub = term.onData((data) => { pending += data; void flush(); });
       poll = setInterval(async () => {
         try {
           const res = await fetch(`/api/shell?since=${since}`, { cache: "no-store" });
@@ -36,7 +42,7 @@ export function TerminalPanel({ open, onClose, userEmail }: { open: boolean; onC
           if (data.output) term.write(data.output);
           if (typeof data.seq === "number") since = data.seq;
         } catch {}
-      }, 300);
+      }, 150);
       cleanup = () => { window.removeEventListener("resize", onResize); sub.dispose(); term.dispose(); };
     })();
     return () => { disposed = true; if (poll) clearInterval(poll); cleanup(); };

@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageSquarePlus, MessagesSquare, Newspaper, Trash2, X } from "lucide-react";
+import { MessageSquarePlus, MessagesSquare, MonitorSmartphone, Newspaper, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BrandLockup } from "@/components/brand";
@@ -73,10 +73,16 @@ export function Sidebar({
           >
             <X className="size-5" />
           </Button>
-          <a href="/feed" className="mt-2 flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
+        </div>
+
+        <nav aria-label="App" className="px-3 pb-2">
+          <a href="/feed" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
             <Newspaper className="size-4" /> Feed
           </a>
-        </div>
+          <a href="/remote" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
+            <MonitorSmartphone className="size-4" /> Remote
+          </a>
+        </nav>
 
         <div className="px-3">
           <Button

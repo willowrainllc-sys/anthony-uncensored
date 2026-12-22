@@ -334,26 +334,48 @@ export function shellStatus(userId: string) {
   };
 }
 
-/** Raw interactive session for xterm.js: resident pwsh, input/output streams. */
-interface PtySession { child: ChildProcessWithoutNullStreams; buffer: string; seq: number; cols: number; rows: number; }
+/** Raw interactive session for xterm.js: resident pwsh with server-side line
+ * discipline (echo, backspace, prompt) since pwsh over pipes has no TTY. */
+interface PtySession { child: ChildProcessWithoutNullStreams; buffer: string; seq: number; cols: number; rows: number; line: string; workdir: string; }
 const ptySessions = new Map<string, PtySession>();
-export async function ptyWrite(userId: string, data: string) {
+function ptyPush(s: PtySession, text: string) {
+  s.buffer += text; s.seq += text.length;
+  if (s.buffer.length > 200000) s.buffer = s.buffer.slice(-200000);
+}
+export async function ensurePty(userId: string): Promise<PtySession> {
   let s = ptySessions.get(userId);
-  if (!s || s.child.killed) {
-    const pwsh = await ensurePwsh();
-    const child = spawn(/*turbopackIgnore: true*/ pwsh, ["-NoLogo", "-NoProfile", "-NoExit", "-Command", "-"], {
-      cwd: userWorkdir(userId),
-      env: { PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin", HOME: userWorkdir(userId), TERM: "xterm-256color", NO_COLOR: "0" },
-    });
-    s = { child, buffer: "", seq: 0, cols: 80, rows: 24 };
-    const push = (chunk: Buffer) => { if (!s) return; s.buffer += chunk.toString("utf8"); s.seq += chunk.length; if (s.buffer.length > 200000) s.buffer = s.buffer.slice(-200000); };
-    child.stdout.on("data", push);
-    child.stderr.on("data", push);
-    ptySessions.set(userId, s);
-    child.stdin.write("function prompt { \"PS $($PWD.Path)> \" }\n");
+  if (s && !s.child.killed && s.child.exitCode === null) return s;
+  const pwsh = await ensurePwsh();
+  const workdir = userWorkdir(userId);
+  const child = spawn(/*turbopackIgnore: true*/ pwsh, ["-NoLogo", "-NoProfile", "-NoExit", "-Command", "-"], {
+    cwd: workdir,
+    env: { PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin", HOME: workdir, TERM: "xterm-256color", NO_COLOR: "1", PSStyle: "PlainText" },
+  });
+  s = { child, buffer: "", seq: 0, cols: 80, rows: 24, line: "", workdir };
+  const sess = s;
+  child.stdout.on("data", (c: Buffer) => ptyPush(sess, c.toString("utf8").replace(/\n/g, "\r\n")));
+  child.stderr.on("data", (c: Buffer) => ptyPush(sess, c.toString("utf8").replace(/\n/g, "\r\n")));
+  child.on("exit", () => { if (ptySessions.get(userId) === sess) ptySessions.delete(userId); });
+  ptySessions.set(userId, s);
+  ptyPush(s, `PS ${workdir}> `);
+  return s;
+}
+export async function ptyWrite(userId: string, data: string) {
+  const s = await ensurePty(userId);
+  for (const ch of data) {
+    if (ch === "\x03") { s.line = ""; ptyPush(s, "^C\r\n" + `PS ${s.workdir}> `); }
+    else if (ch === "\r" || ch === "\n") {
+      const cmd = s.line; s.line = ""; ptyPush(s, "\r\n");
+      if (cmd.trim()) {
+        s.child.stdin.write(cmd + "\n");
+        s.child.stdin.write('[Console]::Write("PS $($PWD.Path)> ")\n');
+      } else ptyPush(s, `PS ${s.workdir}> `);
+    }
+    else if (ch === "\x7f" || ch === "\b") {
+      if (s.line.length) { s.line = s.line.slice(0, -1); ptyPush(s, "\b \b"); }
+    }
+    else if (ch >= " ") { s.line += ch; ptyPush(s, ch); }
   }
-  if (data === "\x03") { s.child.kill("SIGINT"); return; }
-  s.child.stdin.write(data);
 }
 export function ptyRead(userId: string, since: number) {
   const s = ptySessions.get(userId);
