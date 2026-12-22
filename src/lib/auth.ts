@@ -4,17 +4,14 @@ import { twoFactor } from "better-auth/plugins";
 import { db } from "./db";
 import * as authSchema from "./auth-schema";
 import { sendEmail } from "./email";
+import { getSiteUrl, getTrustedOrigins } from "./site";
 
 const isProduction = process.env.NODE_ENV === "production";
 const emailConfigured = Boolean(process.env.RESEND_API_KEY);
 
-const envTrustedOrigins = process.env.BETTER_AUTH_TRUSTED_ORIGINS?.split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-
 export const auth = betterAuth({
-  baseURL: process.env.BETTER_AUTH_URL || undefined,
-  trustedOrigins: envTrustedOrigins?.length ? envTrustedOrigins : ["*"],
+  baseURL: getSiteUrl(),
+  trustedOrigins: getTrustedOrigins(),
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: authSchema,

@@ -28,10 +28,26 @@ const allura = Allura({
 });
 
 import { getSystemConfig } from "@/lib/system";
+import { getSiteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getSiteUrl()),
   title: getSystemConfig().name,
   description: getSystemConfig().tagline,
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: getSystemConfig().name,
+    title: getSystemConfig().name,
+    description: getSystemConfig().tagline,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: getSystemConfig().name,
+    description: getSystemConfig().tagline,
+  },
+  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
