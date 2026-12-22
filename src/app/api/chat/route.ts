@@ -14,6 +14,7 @@ import {
 import { getSystemConfig } from "@/lib/system";
 import { detectMediaIntent, extractPrompt } from "@/lib/media-intent";
 import { generateImage, getHfToken } from "@/lib/media";
+import { persistMedia } from "@/lib/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -73,12 +74,16 @@ function streamMedia({
 
       try {
         const image = await generateImage(prompt);
+        const stored = await persistMedia(image.dataUrl, "images").catch(() => ({
+          src: image.dataUrl,
+          stored: false,
+        }));
         await db
           .insert(chatMessages)
           .values({
             sessionId,
             role: "assistant",
-            content: `![${prompt.slice(0, 80)}](${image.dataUrl.slice(0, 900)})`,
+            content: `![${prompt.slice(0, 80)}](${stored.stored ? stored.src : "generated image"})`,
           })
           .catch(() => {});
         send({
@@ -87,7 +92,7 @@ function streamMedia({
             kind,
             status: "ready",
             prompt,
-            src: image.dataUrl,
+            src: stored.src,
             model: image.model,
           },
         });

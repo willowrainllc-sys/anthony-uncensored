@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Sidebar } from "@/components/sidebar";
 import { AccountMenu } from "@/components/account-menu";
 import { TerminalPanel } from "@/components/terminal";
+import { InstallPrompt } from "@/components/install-prompt";
 import { BrandLockup, LogoMark } from "@/components/brand";
 import type { ChatStreamEvent, SessionSummary } from "@/lib/chat";
 
@@ -583,6 +584,8 @@ export function Chat({ name, tagline, user }: ChatProps) {
         onClose={() => setTerminalOpen(false)}
         userEmail={user.email}
       />
+
+      <InstallPrompt />
     </div>
   );
 }
