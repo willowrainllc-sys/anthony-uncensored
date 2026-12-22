@@ -10,10 +10,7 @@ import "server-only";
  *   - Selena (admin) — no email on file yet, so none is invented here.
  *     Seat hers via the ADMIN_EMAILS env var (comma-separated) in both
  *     Vercel projects, or add it below once Anthony confirms the address.
- *   - Lily — PENDING / ASK: her email is not on file and must not be
- *     invented. Once Anthony/Lily confirm it, seat it via ADMIN_EMAILS
- *     (or LILY_ADMIN_EMAIL) in both projects and she is unlimited
- *     immediately, no code change needed.
+ *   - Lily Maestas — both confirmed Gmail accounts below.
  *
  * Extra admins can always be added without a deploy:
  *   ADMIN_EMAILS="a@example.com,b@example.com"
@@ -25,12 +22,14 @@ export const ADMIN_ALLOWLIST: readonly string[] = [
   "willow.rain.llc@gmail.com",
   "antmaestas19@gmail.com",
   "anthony.c.maestas19@gmail.com",
+  // Lily Maestas — confirmed by Anthony 2026-12-22
+  "lilycronin9995@gmail.com",
+  "lilydiane1995@gmail.com",
   // Selena — admin, email pending confirmation (use ADMIN_EMAILS).
-  // Lily Maestas — pending/ask, email not on file (use LILY_ADMIN_EMAIL).
 ];
 
 /** People Anthony asked to screen as admin whose email is still needed. */
-export const ADMIN_PENDING_ASK: readonly string[] = ["Lily Maestas", "Selena"];
+export const ADMIN_PENDING_ASK: readonly string[] = ["Selena"];
 
 /**
  * Canonical form for comparison: lowercase/trim, and for Gmail /
