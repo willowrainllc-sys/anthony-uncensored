@@ -42,6 +42,7 @@
     "@radix-ui/react-tooltip": "^1.2.8",
     "@shadcn/react": "^0.3.0",
     "@supabase/supabase-js": "^2.121.0",
+    "@vercel/kms": "^1.0.7",
     "better-auth": "^1.7.30",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
