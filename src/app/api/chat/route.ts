@@ -118,6 +118,17 @@ function streamMedia({
 }
 
 
+/** Reads at most 240 chars of an upstream error body for diagnostics. Never
+ * contains credentials — provider error strings only. */
+async function upstreamDetail(response: Response): Promise<string> {
+  try {
+    const text = await response.text();
+    return text.replace(/\s+/g, " ").slice(0, 240);
+  } catch {
+    return "";
+  }
+}
+
 async function fetchFreeAnswer(messages: ChatMessage[]): Promise<string> {
   const transcript = messages
     .slice(-12)
@@ -130,7 +141,12 @@ async function fetchFreeAnswer(messages: ChatMessage[]): Promise<string> {
     "?model=openai-fast&system=" +
     encodeURIComponent(getSystemConfig().prompt.slice(0, 1000));
   const response = await fetch(url, { cache: "no-store" });
-  if (!response.ok) throw new Error(`Free model returned ${response.status}`);
+  if (!response.ok) {
+    const detail = await upstreamDetail(response);
+    throw new Error(
+      `Free model returned ${response.status}${detail ? `: ${detail}` : ""}`,
+    );
+  }
   const text = (await response.text()).trim();
   if (!text) throw new Error("Free model returned no text");
   return text;
@@ -303,9 +319,13 @@ export async function POST(request: NextRequest) {
         chatModel.label,
         (message) => store.append(persistedSessionId, message),
       );
-    } catch {
+    } catch (error) {
       return Response.json(
-        { error: "Could not reach the free model provider. Try again." },
+        {
+          error: "Could not reach the free model provider. Try again.",
+          code: "FREE_UPSTREAM_ERROR",
+          upstream: { detail: (error as Error).message.slice(0, 240) },
+        },
         { status: 502 },
       );
     }
@@ -324,9 +344,13 @@ export async function POST(request: NextRequest) {
         "Free public chat",
         (message) => store.append(persistedSessionId, message),
       );
-    } catch {
+    } catch (error) {
       return Response.json(
-        { error: e.message, code: e.code ?? "MODEL_UNAVAILABLE" },
+        {
+          error: e.message,
+          code: e.code ?? "MODEL_UNAVAILABLE",
+          upstream: { detail: (error as Error).message.slice(0, 240) },
+        },
         { status: 503 },
       );
     }
@@ -351,14 +375,22 @@ export async function POST(request: NextRequest) {
       }),
       cache: "no-store",
     });
-  } catch {
+  } catch (error) {
     return Response.json(
-      { error: "Could not reach the model provider. Try again." },
+      {
+        error: "Could not reach the model provider. Try again.",
+        code: "UPSTREAM_UNREACHABLE",
+        upstream: {
+          detail: (error as Error).message.slice(0, 240),
+        },
+      },
       { status: 502 },
     );
   }
 
   if (!upstream.ok || !upstream.body) {
+    const upstreamStatus = upstream.status;
+    const detail = upstream.ok ? "empty body" : await upstreamDetail(upstream);
     try {
       const answer = await fetchFreeAnswer(messages);
       return streamTextAnswer(
@@ -367,9 +399,17 @@ export async function POST(request: NextRequest) {
         "Free public chat",
         (message) => store.append(persistedSessionId, message),
       );
-    } catch {
+    } catch (error) {
       return Response.json(
-        { error: "Could not reach the model provider. Try again." },
+        {
+          error: "Could not reach the model provider. Try again.",
+          code: "UPSTREAM_ERROR",
+          upstream: {
+            status: upstreamStatus,
+            detail: detail.slice(0, 240),
+            freeError: (error as Error).message.slice(0, 240),
+          },
+        },
         { status: 502 },
       );
     }
