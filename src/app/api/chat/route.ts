@@ -138,7 +138,39 @@ const FREE_MODELS = [
   "deepseek",
 ];
 
+async function fetchKeylessAnswer(messages: ChatMessage[]): Promise<string> {
+  const response = await fetch(
+    "https://keylessai.thryx.workers.dev/v1/chat/completions",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: getSystemConfig().prompt },
+          ...messages.slice(-12),
+        ],
+      }),
+      cache: "no-store",
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`keyless:${response.status}`);
+  }
+  const data = (await response.json()) as {
+    choices?: { message?: { content?: string } }[];
+  };
+  const text = data.choices?.[0]?.message?.content?.trim();
+  if (!text) throw new Error("keyless:empty");
+  return text;
+}
+
 async function fetchFreeAnswer(messages: ChatMessage[]): Promise<string> {
+  try {
+    return await fetchKeylessAnswer(messages);
+  } catch {
+    // Fall through to Pollinations aliases below.
+  }
   const transcript = messages
     .slice(-12)
     .map((m) => `${m.role}: ${m.content}`)
