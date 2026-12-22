@@ -285,12 +285,11 @@ export function AuthForm({
 
         {googleEnabled && (mode === "sign-in" || mode === "sign-up") ? (
           <div className="mb-5 space-y-4">
-            <Button
+            <button
               type="button"
               onClick={handleGoogle}
               disabled={googlePending || pending}
-              variant="outline"
-              className="h-12 w-full gap-3 border-white/15 bg-white text-base font-semibold text-neutral-800 hover:bg-white/90 hover:text-neutral-900"
+              className="flex h-12 w-full items-center justify-center gap-3 rounded-md bg-white text-base font-semibold text-neutral-800 shadow-sm transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/40 disabled:pointer-events-none disabled:opacity-60"
             >
               {googlePending ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -298,7 +297,7 @@ export function AuthForm({
                 <GoogleIcon className="size-5" />
               )}
               {googlePending ? "Redirecting…" : "Continue with Google"}
-            </Button>
+            </button>
             <div className="flex items-center gap-3" aria-hidden>
               <span className="h-px flex-1 bg-white/10" />
               <span className="font-display text-[10px] uppercase tracking-[0.2em] text-white/40">
