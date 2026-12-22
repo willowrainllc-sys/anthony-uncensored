@@ -25,8 +25,7 @@ export default async function Home() {
     const planLabel =
       billing.reason === "subscribed"
         ? `${SITE.shortName} Pro`
-        : "Free · 10 chats/day"
-          : null;
+        : "Free · 10 chats + 15 images/day";
     return (
       <Chat
         name={name}
