@@ -66,7 +66,7 @@ export async function syncSubscription(subscription: Stripe.Subscription) {
         productId: subscription.metadata?.productId || "pro-monthly",
         productName: subscription.metadata?.productName || "Anthony Pro",
         amount:
-          subscription.items.data[0]?.price?.unit_amount ?? 1499,
+          subscription.items.data[0]?.price?.unit_amount ?? 1500,
         currency:
           subscription.items.data[0]?.price?.currency?.toUpperCase() ?? "USD",
         provider: "stripe",

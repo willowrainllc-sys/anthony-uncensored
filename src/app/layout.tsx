@@ -5,6 +5,7 @@ import "./globals.css";
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ThemeProvider } from "@/components/theme-provider"
+import WebAd from "@/components/web-ad"
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -114,7 +115,7 @@ const jsonLd = {
   description: SITE.description,
   applicationCategory: "UtilitiesApplication",
   operatingSystem: "Web, Android, iOS",
-  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  offers: { "@type": "Offer", price: "15.00", priceCurrency: "USD", description: "7-day free trial, card required, cancel in trial no charge, then $15.00/month" },
   image: `${siteUrl}/opengraph-image.png`,
   publisher: { "@type": "Organization", name: SITE.name, url: siteUrl },
 };
@@ -136,6 +137,7 @@ export default function RootLayout({
         <ThemeProvider>
           <TooltipProvider>
             <Toaster theme="system" />
+            <WebAd />
             {children}
           </TooltipProvider>
         </ThemeProvider>

@@ -1,0 +1,33 @@
+plugins{id 'com.android.application';id 'org.jetbrains.kotlin.android'}
+android{
+ namespace 'com.willowrain.uncensoredshell'
+ compileSdk 35
+ defaultConfig{minSdk 24;targetSdk 35;versionCode 1;versionName '1.0.0'
+  buildConfigField 'String','PLAY_BASE_PLAN_ID','"monthly"'
+  buildConfigField 'String','PLAY_TRIAL_OFFER_ID','"free-trial-7d"'}
+ flavorDimensions 'app'
+ productFlavors{
+  anthony{dimension 'app';applicationId 'com.anthonyuncensored.app'
+   manifestPlaceholders=[admobAppId:'ca-app-pub-8342526622040297~6938965248',appLabel:'Anthony Uncensored']
+   buildConfigField 'String','SITE_URL','"https://anthonyuncensored.com"'
+   buildConfigField 'String','ADMOB_BANNER','"ca-app-pub-8342526622040297/6270403917"'
+   buildConfigField 'String','ADMOB_INTERSTITIAL','"ca-app-pub-8342526622040297/8604923217"'
+   buildConfigField 'String','PLAY_PRODUCT_ID','"anthony_uncensored_pro_monthly"'}
+  freechat{dimension 'app';applicationId 'com.freechatuncensored.app'
+   manifestPlaceholders=[admobAppId:'ca-app-pub-8342526622040297~4952618662',appLabel:'Freechat Uncensored']
+   buildConfigField 'String','SITE_URL','"https://freechatuncensored.com"'
+   buildConfigField 'String','ADMOB_BANNER','"ca-app-pub-8342526622040297/8335807393"'
+   buildConfigField 'String','ADMOB_INTERSTITIAL','"ca-app-pub-8342526622040297/4737830393"'
+   buildConfigField 'String','PLAY_PRODUCT_ID','"freechat_uncensored_pro_monthly"'}
+ }
+ buildTypes{release{minifyEnabled false}}
+ buildFeatures{buildConfig true}
+ compileOptions{sourceCompatibility JavaVersion.VERSION_17;targetCompatibility JavaVersion.VERSION_17}
+ kotlinOptions{jvmTarget='17'}
+}
+dependencies{
+ implementation 'androidx.core:core-ktx:1.15.0'
+ implementation 'androidx.appcompat:appcompat:1.7.0'
+ implementation 'com.google.android.gms:play-services-ads:23.6.0'
+ implementation 'com.android.billingclient:billing-ktx:7.1.1'
+}

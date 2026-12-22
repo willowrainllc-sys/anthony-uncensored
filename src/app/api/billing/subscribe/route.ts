@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { resolveSession } from "@/lib/session";
-import { getBillingStatus, PLAN } from "@/lib/billing";
+import { getBillingStatus, PLAN, TRIAL_DAYS } from "@/lib/billing";
 import { getStripe, getOrCreatePriceId } from "@/lib/stripe";
 
 export const runtime = "nodejs";
@@ -39,18 +39,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // The app grants a 5-day trial on account creation, so checkout starts
-  // billing immediately once the user chooses to subscribe.
+  // Confirmed: 7-day trial, card required, cancel in trial no charge, then $15/month.
   const origin = originOf(request);
 
   try {
-    const priceId = await getOrCreatePriceId(
-      stripe,
-      PLAN.lookupKey,
-      PLAN.amount,
-      PLAN.currency.toLowerCase(),
-      PLAN.name,
-    );
+    const priceId = PLAN.priceId || (await getOrCreatePriceId(stripe, PLAN.lookupKey, PLAN.amount, PLAN.currency.toLowerCase(), PLAN.name));
 
     const checkout = await stripe.checkout.sessions.create({
       mode: "subscription",
@@ -58,7 +51,10 @@ export async function POST(request: NextRequest) {
       customer_email: session.user.email || undefined,
       client_reference_id: session.ownerKey,
       allow_promotion_codes: true,
+      payment_method_collection: "always",
       subscription_data: {
+        trial_period_days: TRIAL_DAYS,
+        trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
         metadata: {
           ownerKey: session.ownerKey,
           productId: PLAN.id,

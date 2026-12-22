@@ -1,1 +1,1 @@
-# Add production AdMob line only after publisher ID verified
+google.com, pub-8342526622040297, DIRECT, f08c47fec0942fa0

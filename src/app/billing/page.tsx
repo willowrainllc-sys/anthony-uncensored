@@ -86,8 +86,7 @@ export default async function BillingPage({
           ) : billing.reason === "trial" ? (
             <p className="mt-3 text-sm text-muted-foreground">
               You have full access through your {TRIAL_DAYS}-day free trial
-              {trialEnds ? <> (ends {trialEnds})</> : null}. Subscribe any time to
-              keep chatting after it ends.
+              {trialEnds ? <> (ends {trialEnds})</> : null}. Card required to subscribe; cancel anytime during the trial for no charge, then it auto-renews at {price}/month.
             </p>
           ) : (
             <p className="mt-3 text-sm text-muted-foreground">
@@ -101,6 +100,7 @@ export default async function BillingPage({
               <div>
                 <p className="font-medium">{PLAN.name}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{PLAN.blurb}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{PLAN.terms}</p>
               </div>
               <p className="whitespace-nowrap font-display text-lg font-semibold tabular-nums">
                 {price}

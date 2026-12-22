@@ -4,21 +4,25 @@ import { db } from "./db";
 import { isDatabaseConfigured } from "./db-url";
 import { purchases, type Purchase } from "./billing-schema";
 import type { AppSession } from "./session";
+import { SITE } from "./branding";
 
 /** Days of full access every new account gets before a subscription is required. */
-export const TRIAL_DAYS = 5;
+export const TRIAL_DAYS = 7;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The single paid plan. Prices are in the provider's smallest unit (US cents). */
+const isFreechat = SITE.name.startsWith("Freechat");
 export const PLAN = {
   id: "pro-monthly",
-  name: "Anthony Pro",
-  amount: 1499,
+  name: `${SITE.shortName} Pro`,
+  amount: 1500,
   currency: "USD",
   interval: "month" as const,
-  lookupKey: "anthony_pro_monthly_usd",
+  lookupKey: isFreechat ? "freechat_pro_monthly_usd_v2" : "anthony_pro_monthly_usd_v2",
+  priceId: process.env.STRIPE_PRICE_ID?.trim() || (isFreechat ? "price_1UpYLPGnDq04kF97yFguafti" : "price_1UpYLNGnDq04kF97bquqIZ51"),
   blurb: "Unlimited chat and code, plus image generation.",
+  terms: "7-day free trial, card required. Cancel anytime during the trial for no charge, then auto-renews at $15.00/month unlimited until cancelled.",
 };
 
 export const ACTIVE_SUBSCRIPTION_STATUSES = [

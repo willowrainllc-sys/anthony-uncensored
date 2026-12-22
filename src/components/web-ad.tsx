@@ -23,13 +23,13 @@ export default function WebAd({
   format?: AdFormat;
   className?: string;
 }) {
-  const client = process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID?.trim();
+  const client = process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID?.trim() || "ca-pub-8342526622040297";
   const slot = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER?.trim();
   const rawHtml = process.env.NEXT_PUBLIC_AD_HTML?.trim();
   const pushed = useRef(false);
 
   useEffect(() => {
-    if (!client || !slot || pushed.current) return;
+    if (!client || pushed.current) return;
     pushed.current = true;
 
     const existing = document.querySelector<HTMLScriptElement>(
@@ -43,7 +43,7 @@ export default function WebAd({
       document.head.appendChild(script);
     }
 
-    try {
+    if (slot) try {
       const w = window as unknown as { adsbygoogle?: unknown[] };
       w.adsbygoogle = w.adsbygoogle || [];
       w.adsbygoogle.push({});
@@ -63,7 +63,7 @@ export default function WebAd({
     );
   }
 
-  if (!client || !slot) return null;
+  if (!slot) return null;
 
   return (
     <div className={className} aria-label="Advertisement">
