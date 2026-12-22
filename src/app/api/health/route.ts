@@ -161,36 +161,51 @@ export async function GET(request: NextRequest) {
     const base =
       process.env.IDEAVO_BASE_URL?.trim().replace(/^['"]|['"]$/g, "") ||
       "https://pulse.ideavo.ai/v1";
-    try {
-      const res = await fetch(
-        `${base.replace(/\/+$/, "")}/chat/completions`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model: ideavo.model ?? "deepseek/deepseek-v4.1-flash-1017",
-            messages: [{ role: "user", content: "ping" }],
-            stream: false,
-          }),
-          cache: "no-store",
-        },
-      );
-      let snippet = "";
+    const endpoint = `${base.replace(/\/+$/, "")}/chat/completions`;
+    const body = JSON.stringify({
+      model: ideavo.model ?? "deepseek/deepseek-v4.1-flash-1017",
+      messages: [{ role: "user", content: "ping" }],
+      stream: false,
+    });
+    const authKey = (process.env.IDEAVO_API_KEY ?? "").trim().replace(/^['"]|['"]$/g, "");
+
+    async function hit(withAuth: boolean) {
       try {
-        snippet = (await res.text()).replace(/\s+/g, " ").slice(0, 160);
-      } catch {
-        snippet = "";
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(withAuth && authKey ? { Authorization: `Bearer ${authKey}` } : {}),
+          },
+          body,
+          cache: "no-store",
+        });
+        return {
+          status: res.status,
+          server: res.headers.get("server"),
+          via: res.headers.get("via"),
+          cfRay: res.headers.get("cf-ray"),
+        };
+      } catch (error) {
+        return { error: (error as Error).message.slice(0, 160) };
       }
-      ideavoProbe = {
-        status: res.status,
-        server: res.headers.get("server"),
-        via: res.headers.get("via"),
-        cfRay: res.headers.get("cf-ray"),
-        snippet,
-      };
-    } catch (error) {
-      ideavoProbe = { error: (error as Error).message.slice(0, 160) };
     }
+
+    // Fingerprint identifies whether the deployment key matches another key
+    // without revealing it (one-way SHA-256 prefix).
+    let keyFingerprint: string | null = null;
+    try {
+      const { createHash } = await import("node:crypto");
+      keyFingerprint = createHash("sha256").update(authKey).digest("hex").slice(0, 12);
+    } catch {
+      keyFingerprint = null;
+    }
+
+    ideavoProbe = {
+      keyFingerprint,
+      unauth: await hit(false),
+      authed: await hit(true),
+    };
   }
 
   return Response.json(
