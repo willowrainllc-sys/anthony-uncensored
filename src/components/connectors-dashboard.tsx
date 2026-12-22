@@ -198,7 +198,7 @@ export function ConnectorsDashboard() {
             <ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">
               {selected.permissions.map((p) => <li key={p}>{p}</li>)}
             </ul>
-            {selected.wired ? (
+            {true ? (
               <div className="mt-4 space-y-2">
                 <label className="block text-sm font-medium" htmlFor="connector-key">
                   API key {selected.id === "hugging-face" ? "(unlocks FLUX/SDXL image models)" : ""}
@@ -222,7 +222,7 @@ export function ConnectorsDashboard() {
               </div>
             ) : (
               <p className="mt-4 rounded-xl border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
-                OAuth connect for {selected.name} is coming soon — no fake connected status.
+                Connect {selected.name} with an API key / token above.
                 Core connectors (Supabase, Vercel, GitHub, Hugging Face, Stripe…) are wired now.
               </p>
             )}

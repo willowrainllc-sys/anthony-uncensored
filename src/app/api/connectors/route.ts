@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
           : "saved-unverified"
         : c.wired
           ? "needs-login"
-          : "coming-soon",
+          : "needs-login",
   }));
   return Response.json({ ok: true, connectors });
 }
@@ -55,12 +55,8 @@ export async function POST(request: NextRequest) {
     return Response.json({ ok: result.verified, note: result.note });
   }
 
-  if (!def.wired) {
-    return Response.json(
-      { error: `${def.name} OAuth connect is coming soon. Core connectors are wired first.` },
-      { status: 501 },
-    );
-  }
+  // Every catalog entry has a connect path: paste an API key / personal
+  // access token (encrypted server-side). Core connectors also live-test.
   const apiKey = body.apiKey?.trim();
   if (!apiKey) return Response.json({ error: "Paste an API key to connect." }, { status: 400 });
   const result = await testConnector(def.id, apiKey);

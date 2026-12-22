@@ -3,10 +3,12 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
 
 const PWSH_PATH =
-  process.env.PWSH_PATH?.trim() || "/home/user/.local/pwsh/pwsh";
-const WORKDIR = process.env.SHELL_WORKDIR?.trim() || process.cwd();
+  process.env.PWSH_PATH?.trim() || ["/usr/bin/pwsh","/usr/local/bin/pwsh","/home/user/.local/pwsh/pwsh","/tmp/pwsh/pwsh"].find(p=>fs.existsSync(p)) || "/usr/bin/pwsh";
+const WORKDIR_BASE = process.env.SHELL_WORKDIR?.trim() || "/tmp/uncensored-shell";
+function userWorkdir(userId="anon"){const safe=userId.replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,64);const dir=`${WORKDIR_BASE}/${safe}`;fs.mkdirSync(dir,{recursive:true});return dir;}
+const WORKDIR = userWorkdir();
 const IDLE_MS = 15 * 60 * 1000;
-const COMMAND_TIMEOUT_MS = 180_000;
+const COMMAND_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_BYTES = 200_000;
 const SENTINEL = "__AU_DONE__";
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][AB012]/g;
@@ -46,11 +48,11 @@ function runOneShot(command: string): Promise<ShellResult> {
       ? spawn(
           /*turbopackIgnore: true*/ PWSH_PATH,
           ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command],
-          { cwd: WORKDIR, env: { ...process.env, NO_COLOR: "1" } },
+          { cwd: WORKDIR, env: { PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin", HOME: WORKDIR, NO_COLOR: "1", TERM: "dumb" } },
         )
-      : spawn(/*turbopackIgnore: true*/ "/bin/bash", ["-lc", command], {
+      : spawn(/*turbopackIgnore: true*/ "/bin/bash", ["-lc", `Get-Date(){ date; }; Get-ChildItem(){ ls -la "$@"; }; Get-Location(){ pwd; }; Write-Host(){ echo "$@"; }; Write-Output(){ echo "$@"; }; Set-Content(){ local p="$1"; shift; printf "%s" "$*" > "$p"; }; Get-Content(){ cat "$1"; }; New-Item(){ touch "${@: -1}"; }; Remove-Item(){ rm -rf "$@"; }; ` + command], {
           cwd: WORKDIR,
-          env: { ...process.env, NO_COLOR: "1", TERM: "dumb" },
+          env: { PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin", HOME: WORKDIR, NO_COLOR: "1", TERM: "dumb" },
         });
 
   return new Promise<ShellResult>((resolve, reject) => {
@@ -142,7 +144,8 @@ class ShellSession {
       {
         cwd: WORKDIR,
         env: {
-          ...process.env,
+          PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin",
+          HOME: WORKDIR,
           TERM: "dumb",
           NO_COLOR: "1",
           PSStyle: "PlainText",
