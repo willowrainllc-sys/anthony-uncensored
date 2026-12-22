@@ -22,7 +22,7 @@ export async function writeFeedPrefs(input: Partial<FeedPrefs>): Promise<FeedPre
   return prefs;
 }
 
-const STOP = new Set("make feed about interests keep tone clear direct ensure quick skim avoid clickbait show give want like love interested following news updates please with from that this and the for".split(" "));
+const STOP = new Set("make feed about interests keep tone clear direct ensure quick skim avoid clickbait show give want like love interested following news updates please with from that this and the for try also just really very more most into your yours mine".split(" "));
 function topics(prompt:string, custom:string): string[] {
   const words = `${prompt} ${custom}`.toLowerCase().replace(/[^a-z0-9\s-]/g," ").split(/\s+/).filter(w=>w.length>2 && !STOP.has(w));
   const freq = new Map<string,number>(); words.forEach(w=>freq.set(w,(freq.get(w)||0)+1));
@@ -55,7 +55,11 @@ async function fetchRss(url:string, topic:string): Promise<FeedCard[]> {
     const items = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) || xml.match(/<entry[\s>][\s\S]*?<\/entry>/gi) || [];
     return items.slice(0,8).map((b,i)=>{
       const title=tag(b,"title"); const link=tag(b,"link") || (b.match(/<link[^>]+href="([^"]+)"/i)?.[1]||"");
-      const body=(tag(b,"description")||tag(b,"summary")||tag(b,"content")).slice(0,280);
+      const body=(tag(b,"description")||tag(b,"summary")||tag(b,"content"))
+        .replace(/\b(?:Article|Comments?)\s+URL:\s*\S+/gi," ")
+        .replace(/https?:\/\/\S+/gi," ")
+        .replace(/\bPoints:\s*\d+\s*#?\s*Comments?:\s*\d+/gi," ")
+        .replace(/\s+/g," ").trim().slice(0,280);
       const source=tag(b,"source")||(()=>{try{return new URL(link).hostname.replace(/^www\./,"")}catch{return "Source"}})();
       const date=tag(b,"pubDate")||tag(b,"published")||tag(b,"updated");
       const publishedAt = date && !Number.isNaN(Date.parse(date)) ? new Date(date).toISOString() : new Date().toISOString();
@@ -105,8 +109,16 @@ async function wikiImages(topic:string):Promise<{url:string}[]>{
   }catch{return[];}
 }
 function hash(s:string){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h;}
+function headlineQuery(title:string,topic:string){
+  const words=title.toLowerCase().replace(/[^a-z0-9\s-]/g," ").split(/\s+/)
+    .filter(w=>w.length>3&&!STOP.has(w));
+  return [...new Set(words)].slice(0,3).join(" ")||topic;
+}
 async function enrichMedia(cards:FeedCard[]):Promise<FeedCard[]>{
-  const topics=[...new Set(cards.map(c=>c.topic))].slice(0,5);
+  // Match media to each headline, not just the broad topic, so a
+  // crypto-notes story does not get a turbine photo.
+  const queries=[...new Set(cards.map(c=>headlineQuery(c.title,c.topic)))].slice(0,12);
+  const topics=queries;
   const pool=new Map<string,{images:{url:string}[];videos:{url:string;poster?:string}[]}>();
   await Promise.all(topics.map(async t=>{
     const [commonsImgs,videos]=await Promise.all([commonsMedia(t,"bitmap"),commonsMedia(t,"video")]);
@@ -116,7 +128,7 @@ async function enrichMedia(cards:FeedCard[]):Promise<FeedCard[]>{
   const used=new Map<string,number>();
   return cards.map(c=>{
     const media:FeedMedia={...(c.media||{})};
-    const p=pool.get(c.topic);const n=used.get(c.topic)||0;used.set(c.topic,n+1);
+    const q=headlineQuery(c.title,c.topic);const p=pool.get(q)||pool.get(c.topic);const n=used.get(q)||0;used.set(q,n+1);
     if(!media.image&&p?.images.length){
       media.image=p.images[n%p.images.length].url;
       media.imageLabel="Matching image · Wikimedia";

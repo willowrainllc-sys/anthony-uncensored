@@ -2,6 +2,12 @@ import { NextRequest } from "next/server";
 import { resolveSession } from "@/lib/session";
 import { CONNECTOR_CATALOG } from "@/lib/connectors-catalog";
 import {
+  API_KEY_URLS,
+  OAUTH_PROVIDERS,
+  oauthReady,
+  oauthSetupEnv,
+} from "@/lib/connectors-oauth";
+import {
   envConnected,
   getConnectorKey,
   readVault,
@@ -23,14 +29,23 @@ export async function GET(request: NextRequest) {
   const vault = await readVault();
   const connectors = CONNECTOR_CATALOG.map((c) => ({
     ...c,
+    // How Connect works for this entry, Muse-style:
+    // oauth -> provider login/workspace/permissions/grant/callback;
+    // api-key -> paste a key (encrypted, live-tested where wired).
+    connectMethod: OAUTH_PROVIDERS[c.id] ? "oauth" : "api-key",
+    oauthReady: oauthReady(c.id),
+    oauthSetupEnv: OAUTH_PROVIDERS[c.id] && !oauthReady(c.id) ? oauthSetupEnv(c.id) : [],
+    mcpUrl: OAUTH_PROVIDERS[c.id]?.mcpUrl ?? null,
+    apiKeyUrl: API_KEY_URLS[c.id] ?? null,
+    accountLabel: vault[c.id]?.label ?? null,
     status: envConnected(c.id)
       ? "connected-env"
       : vault[c.id]
         ? vault[c.id].verified
           ? "connected"
           : "saved-unverified"
-        : c.wired
-          ? "needs-login"
+        : OAUTH_PROVIDERS[c.id] && !oauthReady(c.id)
+          ? "needs-setup"
           : "needs-login",
   }));
   return Response.json({ ok: true, connectors });

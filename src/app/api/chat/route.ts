@@ -27,6 +27,7 @@ import {
   resolveRequestedModel,
 } from "@/lib/model-router";
 import { resolveChatTarget, ModelUnavailableError } from "@/lib/llm";
+import { executeTool, routeToolIntent } from "@/lib/connector-tools";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -322,6 +323,27 @@ export async function POST(request: NextRequest) {
     (decision?.modelId
       ? options.find((o) => o.id === decision.modelId) ?? null
       : null);
+
+  // Connector tools (Muse-style agent actions): a matched intent or an
+  // explicit /tool command runs the connected connector's tool. Read
+  // tools run now; write tools stop for explicit approval.
+  const toolIntent = await routeToolIntent(lastUserMessage.content);
+  if (toolIntent) {
+    const approved = /\bapprove\b/i.test(lastUserMessage.content) &&
+      lastUserMessage.content.trim().toLowerCase().startsWith("/tool");
+    const outcome = await executeTool(toolIntent.tool.id, toolIntent.args, { approved });
+    const text = outcome.needsApproval
+      ? `Approval needed: **${toolIntent.tool.id}** is a write action.\n\nArguments: \`${JSON.stringify(toolIntent.args)}\`\n\nReply with \`/tool ${toolIntent.tool.id} ${JSON.stringify(toolIntent.args)} approve\` to run it, or approve it on the Connectors page.`
+      : outcome.ok
+        ? `**${toolIntent.tool.id}** result:\n\n\`\`\`json\n${JSON.stringify(outcome.result, null, 2).slice(0, 6000)}\n\`\`\``
+        : `**${toolIntent.tool.id}** could not run: ${outcome.error}`;
+    return withQuota(streamTextAnswer(
+      text,
+      persistedSessionId,
+      `Connector tool · ${toolIntent.tool.connectorId}`,
+      (message) => store.append(persistedSessionId, message),
+    ));
+  }
 
   const mediaKind: "image" | "video" | null =
     decision?.modality === "image" || decision?.modality === "video"

@@ -21,7 +21,16 @@ function key() {
   return crypto.createHash("sha256").update(secret).digest();
 }
 
-export type Vault = Record<string, { enc: string; verified: boolean; at: string }>;
+export interface VaultEntry {
+  enc: string;
+  verified: boolean;
+  at: string;
+  /** "api-key" (default) or "oauth" — enc holds the token JSON for oauth */
+  kind?: "api-key" | "oauth";
+  /** account/workspace label shown in the dashboard, never a secret */
+  label?: string;
+}
+export type Vault = Record<string, VaultEntry>;
 
 export async function readVault(): Promise<Vault> {
   const k = key();
@@ -104,14 +113,48 @@ export async function writeVault(vault: Vault) {
 
 export async function saveConnectorKey(id: string, apiKey: string, verified: boolean) {
   const vault = await readVault();
-  vault[id] = { enc: encryptValue(apiKey), verified, at: new Date().toISOString() };
+  vault[id] = { enc: encryptValue(apiKey), verified, at: new Date().toISOString(), kind: "api-key" };
   await writeVault(vault);
+}
+
+export interface OAuthTokens {
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt?: number;
+  scope?: string;
+  label?: string;
+}
+
+export async function saveOAuthTokens(id: string, tokens: OAuthTokens) {
+  const vault = await readVault();
+  vault[id] = {
+    enc: encryptValue(JSON.stringify(tokens)),
+    verified: true,
+    at: new Date().toISOString(),
+    kind: "oauth",
+    label: tokens.label,
+  };
+  await writeVault(vault);
+}
+
+export async function getOAuthTokens(id: string): Promise<OAuthTokens | null> {
+  const vault = await readVault();
+  const entry = vault[id];
+  if (!entry || entry.kind !== "oauth") return null;
+  const plain = decryptValue(entry.enc);
+  if (!plain) return null;
+  try { return JSON.parse(plain) as OAuthTokens; } catch { return null; }
 }
 
 export async function getConnectorKey(id: string): Promise<string | null> {
   const vault = await readVault();
   const entry = vault[id];
-  return entry ? decryptValue(entry.enc) : null;
+  if (!entry) return null;
+  if (entry.kind === "oauth") {
+    const tokens = await getOAuthTokens(id);
+    return tokens?.accessToken ?? null;
+  }
+  return decryptValue(entry.enc);
 }
 
 export async function removeConnector(id: string) {

@@ -4,6 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2, Plug, Search, X } from "lucide-react";
 import { toast } from "sonner";
 
+interface ConnectorToolStatus {
+  id: string; connectorId: string; name: string; description: string;
+  write: boolean; connected: boolean; mcpUrl: string | null; blockedReason: string | null;
+}
 interface Connector {
   id: string;
   name: string;
@@ -14,6 +18,12 @@ interface Connector {
   description: string;
   permissions: string[];
   status: string;
+  connectMethod?: "oauth" | "api-key";
+  oauthReady?: boolean;
+  oauthSetupEnv?: string[];
+  mcpUrl?: string | null;
+  apiKeyUrl?: string | null;
+  accountLabel?: string | null;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -21,6 +31,7 @@ const STATUS_LABEL: Record<string, string> = {
   "connected-env": "Connected",
   "saved-unverified": "Saved — test pending",
   "needs-login": "Needs you to log in",
+  "needs-setup": "Needs app setup",
   "coming-soon": "Coming soon",
 };
 
@@ -53,6 +64,8 @@ export function ConnectorsDashboard() {
   const [selected, setSelected] = useState<Connector | null>(null);
   const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tools, setTools] = useState<ConnectorToolStatus[]>([]);
+  const [toolBusy, setToolBusy] = useState<string | null>(null);
 
   async function load() {
     const res = await fetch("/api/connectors", { cache: "no-store" });
@@ -63,8 +76,39 @@ export function ConnectorsDashboard() {
         setSelected(data.connectors.find((c: Connector) => c.id === selected.id) ?? null);
       }
     } else setItems([]);
+    const toolRes = await fetch("/api/connectors/tools", { cache: "no-store" }).catch(() => null);
+    if (toolRes?.ok) setTools((await toolRes.json()).tools ?? []);
+  }
+  async function runTool(tool: ConnectorToolStatus) {
+    if (tool.write && !window.confirm(`Approve write action ${tool.id}? It will run with no arguments.`)) return;
+    setToolBusy(tool.id);
+    try {
+      const res = await fetch("/api/connectors/tools", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tool: tool.id, args: {}, approved: tool.write }),
+      });
+      const data = await res.json().catch(() => ({}));
+      toast[res.ok ? "success" : "error"](
+        res.ok ? `${tool.id} verified.` : data.error ?? `${tool.id} blocked.`,
+      );
+    } finally { setToolBusy(null); }
   }
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get("connected");
+    const error = params.get("error");
+    if (connected) toast.success("Connected.");
+    if (error) {
+      toast.error(
+        error.endsWith("-setup")
+          ? "That connector needs its OAuth app set up first — see Connect for the exact env names."
+          : error.endsWith("-shop")
+            ? "Enter your shop name first, then connect."
+            : "Connection did not finish. Try Connect again.",
+      );
+    }
+    if (connected || error) window.history.replaceState(null, "", "/connectors");
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -127,14 +171,15 @@ export function ConnectorsDashboard() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-6">
+    <div className="mx-auto box-border w-full min-w-0 max-w-3xl overflow-x-clip px-3 py-6 sm:px-4">
       <div className="flex items-center gap-2">
         <Plug className="size-5 text-brand" />
         <h1 className="font-display text-xl font-semibold">Connectors</h1>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        Connect your tools. API keys are encrypted server-side and never shown
-        again. Trial mode does not block connectors or models.
+        Connect your tools like Muse: log in at the provider, pick your
+        workspace, grant permissions, come back connected. API keys are
+        encrypted server-side and never shown again.
       </p>
       <label className="mt-4 flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
         <Search className="size-4 text-muted-foreground" />
@@ -162,7 +207,7 @@ export function ConnectorsDashboard() {
                   <Logo c={c} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-foreground">{c.name}</p>
-                    <p className="text-xs text-muted-foreground">{STATUS_LABEL[c.status] ?? c.status}</p>
+                    <p className="truncate text-xs text-muted-foreground">{STATUS_LABEL[c.status] ?? c.status}{c.accountLabel ? ` · ${c.accountLabel}` : ""}</p>
                   </div>
                   <button
                     type="button"
@@ -177,6 +222,40 @@ export function ConnectorsDashboard() {
           </section>
         ))
       )}
+
+      {tools.length ? (
+        <section className="mt-8">
+          <h2 className="font-display text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+            Agent tools
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            The chat agent can call these when the connector is connected
+            (try “list my GitHub repos” or /tool github.list_repos).
+            Write tools ask for approval first.
+          </p>
+          <div className="mt-2 divide-y divide-border rounded-2xl border border-border bg-card/60">
+            {tools.map((tool) => (
+              <div key={tool.id} className="flex items-center gap-3 px-3.5 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-mono text-sm font-medium text-foreground">{tool.id}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {tool.connected ? (tool.write ? "Connected · write, approval required" : "Connected · read") : tool.blockedReason}
+                    {tool.mcpUrl ? " · MCP available" : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!tool.connected || toolBusy === tool.id}
+                  onClick={() => void runTool(tool)}
+                  className="min-h-9 shrink-0 rounded-lg border border-border px-3.5 text-sm font-medium disabled:opacity-50"
+                >
+                  {toolBusy === tool.id ? "Testing…" : "Test"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {selected ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true">
@@ -198,10 +277,49 @@ export function ConnectorsDashboard() {
             <ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">
               {selected.permissions.map((p) => <li key={p}>{p}</li>)}
             </ul>
-            {true ? (
+            {selected.connectMethod === "oauth" && selected.oauthReady ? (
+              <div className="mt-4 space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  You will log in at {selected.name}, pick your account or
+                  workspace, review permissions, and grant access. You come
+                  back here connected — no key to paste.
+                  {selected.mcpUrl ? " MCP tools unlock after the grant." : ""}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href={`/api/connectors/oauth/${selected.id}/start`}
+                    className="brand-btn inline-flex min-h-10 items-center rounded-lg px-4 text-sm font-semibold"
+                  >
+                    {selected.status.startsWith("connected") ? `Reconnect ${selected.name}` : `Connect ${selected.name}`}
+                  </a>
+                  <button type="button" disabled={busy} onClick={() => void act("test")} className="min-h-10 rounded-lg border border-border px-4 text-sm font-medium">Test connection</button>
+                  <button type="button" disabled={busy} onClick={() => void act("disconnect")} className="min-h-10 rounded-lg border border-destructive/40 px-4 text-sm font-medium text-destructive">Disconnect</button>
+                </div>
+              </div>
+            ) : null}
+            {selected.connectMethod === "oauth" && !selected.oauthReady ? (
+              <p className="mt-4 rounded-xl border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
+                {selected.name} connects by provider login + workspace grant,
+                but its OAuth app is not set up on this deployment yet.
+                Seat {(selected.oauthSetupEnv ?? []).join(" and ")} in the
+                deployment env, register the redirect URI
+                {" "}<span className="break-all font-mono text-xs">/api/connectors/oauth/{selected.id}/callback</span>,
+                then Connect opens the {selected.name} login.
+                {selected.apiKeyUrl ? " Or paste an API key below instead." : ""}
+              </p>
+            ) : null}
+            {selected.connectMethod !== "oauth" || selected.apiKeyUrl ? (
               <div className="mt-4 space-y-2">
                 <label className="block text-sm font-medium" htmlFor="connector-key">
                   API key {selected.id === "hugging-face" ? "(unlocks FLUX/SDXL image models)" : ""}
+                  {selected.apiKeyUrl ? (
+                    <>
+                      {" · "}
+                      <a href={selected.apiKeyUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">
+                        Get a key
+                      </a>
+                    </>
+                  ) : null}
                 </label>
                 <input
                   id="connector-key"
@@ -220,12 +338,7 @@ export function ConnectorsDashboard() {
                   <button type="button" disabled={busy} onClick={() => void act("disconnect")} className="min-h-10 rounded-lg border border-destructive/40 px-4 text-sm font-medium text-destructive">Disconnect</button>
                 </div>
               </div>
-            ) : (
-              <p className="mt-4 rounded-xl border border-border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
-                Connect {selected.name} with an API key / token above.
-                Core connectors (Supabase, Vercel, GitHub, Hugging Face, Stripe…) are wired now.
-              </p>
-            )}
+            ) : null}
           </div>
         </div>
       ) : null}
