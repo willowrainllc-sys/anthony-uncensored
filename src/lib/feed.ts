@@ -89,12 +89,28 @@ async function commonsMedia(topic:string,kind:"bitmap"|"video"):Promise<{url:str
     });
   }catch{return[];}
 }
+
+async function wikiImages(topic:string):Promise<{url:string}[]>{
+  try{
+    const u=new URL("https://en.wikipedia.org/w/api.php");
+    u.search=new URLSearchParams({action:"query",generator:"search",gsrsearch:topic,gsrlimit:"8",
+      prop:"pageimages",piprop:"thumbnail",pithumbsize:"800",format:"json"}).toString();
+    const r=await fetch(u,{headers:{"user-agent":"AnthonyFeed/1.0 (willow.rain.llc@gmail.com)"},
+      signal:AbortSignal.timeout(8000),next:{revalidate:86400}});
+    if(!r.ok)return[];
+    const d:any=await r.json();
+    return (Object.values(d?.query?.pages||{}) as any[])
+      .sort((a,b)=>(a.index||0)-(b.index||0))
+      .flatMap(pg=>pg.thumbnail?.source?[{url:pg.thumbnail.source}]:[]);
+  }catch{return[];}
+}
 function hash(s:string){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h;}
 async function enrichMedia(cards:FeedCard[]):Promise<FeedCard[]>{
   const topics=[...new Set(cards.map(c=>c.topic))].slice(0,5);
   const pool=new Map<string,{images:{url:string}[];videos:{url:string;poster?:string}[]}>();
   await Promise.all(topics.map(async t=>{
-    const [images,videos]=await Promise.all([commonsMedia(t,"bitmap"),commonsMedia(t,"video")]);
+    const [commonsImgs,videos]=await Promise.all([commonsMedia(t,"bitmap"),commonsMedia(t,"video")]);
+    const images=commonsImgs.length?commonsImgs:await wikiImages(t);
     pool.set(t,{images,videos});
   }));
   const used=new Map<string,number>();
@@ -103,7 +119,7 @@ async function enrichMedia(cards:FeedCard[]):Promise<FeedCard[]>{
     const p=pool.get(c.topic);const n=used.get(c.topic)||0;used.set(c.topic,n+1);
     if(!media.image&&p?.images.length){
       media.image=p.images[n%p.images.length].url;
-      media.imageLabel=`Matching image · Wikimedia Commons`;
+      media.imageLabel="Matching image · Wikimedia";
     }
     if(!media.image){
       media.image=`https://image.pollinations.ai/prompt/${encodeURIComponent(c.title+" editorial photo, no text")}?width=800&height=450&nologo=true&seed=${hash(c.id)%100000}`;
