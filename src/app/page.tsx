@@ -24,7 +24,7 @@ export default async function Home() {
     const billing = await getBillingStatus(session);
     const planLabel =
       billing.reason === "subscribed"
-        ? "Anthony Pro"
+        ? `${SITE.shortName} Pro`
         : billing.reason === "trial" && billing.trialEndsAt
           ? `Free trial · ${Math.max(
               1,
@@ -36,9 +36,7 @@ export default async function Home() {
         name={name}
         tagline={tagline}
         user={{ name: session.user.name, email: session.user.email }}
-        imageEnabled={Boolean(
-          process.env.HUGGINGFACE_API_KEY?.trim() || process.env.HF_TOKEN?.trim(),
-        )}
+        imageEnabled
         hasAccess={billing.hasAccess}
         planLabel={planLabel}
       />

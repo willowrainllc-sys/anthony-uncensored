@@ -423,13 +423,13 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
               Loading chat…
             </div>
           ) : messages.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center gap-7 py-10 text-center sm:py-16">
+            <div className="flex h-full flex-col items-center justify-center gap-4 py-4 text-center sm:py-10">
               <div className="relative">
                 <div
                   aria-hidden
                   className="absolute inset-0 -z-10 scale-150 rounded-full bg-brand/20 blur-3xl"
                 />
-                <LogoMark className="mx-auto size-16 sm:size-20" />
+                <LogoMark className="mx-auto size-12 sm:size-20" />
               </div>
               <div className="space-y-2">
                 <p className="font-display text-[10px] uppercase tracking-[0.3em] text-brand-soft/70">
@@ -459,42 +459,15 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
                 ))}
               </div>
 
-              <div className="w-full max-w-md rounded-2xl border border-brand/25 bg-brand/[0.06] p-4 text-left">
-                <div className="flex items-center gap-2">
-                  <ImageIcon className="size-4 text-brand" />
-                  <h3 className="font-display text-xs font-semibold uppercase tracking-[0.18em] text-brand-soft/85">
-                    Create images
-                  </h3>
-                </div>
-                {imageEnabled ? (
-                  <>
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      Describe any picture and it will be generated right here in
-                      the chat, then saved to your account.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInput("Draw a neon city skyline at dusk");
-                        textareaRef.current?.focus();
-                      }}
-                      className="mt-3 min-h-10 rounded-lg border border-brand/40 bg-brand/10 px-3.5 py-2 text-sm font-medium text-brand-soft transition-colors hover:bg-brand/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      Try: “Draw a neon city skyline at dusk”
-                    </button>
-                  </>
-                ) : (
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Image generation is built in but needs a free Hugging Face
-                    token before it can run. Add{" "}
-                    <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.8em]">
-                      HUGGINGFACE_API_KEY
-                    </code>{" "}
-                    to the deployment environment, then describe an image to
-                    create one.
-                  </p>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={() => { setInput("Draw a neon city skyline at dusk"); textareaRef.current?.focus(); }}
+                className="flex min-h-11 w-full max-w-md items-center gap-2 rounded-xl border border-brand/25 bg-brand/[0.06] px-3.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-brand/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ImageIcon className="size-4 shrink-0 text-brand" />
+                <span className="font-medium">Create images</span>
+                <span className="truncate text-muted-foreground">— describe a picture in chat</span>
+              </button>
             </div>
           ) : (
             <div className="space-y-5 sm:space-y-6">
