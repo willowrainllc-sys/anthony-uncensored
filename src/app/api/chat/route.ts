@@ -212,7 +212,7 @@ function streamTextAnswer(
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     },
-  }));
+  });
 }
 
 export async function POST(request: NextRequest) {
