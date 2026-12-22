@@ -4,31 +4,40 @@ interface EmailInput {
   subject: string;
   heading: string;
   body: string;
-  url: string;
-  action: string;
+  url?: string;
+  action?: string;
+}
+
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function buildHtml({ heading, body, url, action }: EmailInput) {
+  const button =
+    url && action
+      ? `<a href="${url}" style="display:inline-block;background:#111;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">${escapeHtml(action)}</a>
+         <p style="color:#888;font-size:12px;margin-top:24px">Or paste this link into your browser:<br/>${url}</p>`
+      : "";
+
+  return `
+    <div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;padding:32px">
+      <h1 style="font-size:20px;margin:0 0 12px">${escapeHtml(heading)}</h1>
+      <p style="color:#444;line-height:1.5;margin:0 0 24px">${escapeHtml(body)}</p>
+      ${button}
+    </div>
+  `;
 }
 
 /**
- * No transactional provider is connected yet, so emails are written to the
- * server log. Swap the body of this function for Resend (or another provider)
- * once RESEND_API_KEY is set; the call sites stay the same.
+ * Sends transactional mail through Resend when RESEND_API_KEY is set. Without
+ * a key the message is logged instead, so local development never throws.
  */
-export async function sendEmail({
-  to,
-  subject,
-  heading,
-  body,
-  url,
-  action,
-}: EmailInput) {
-  const html = `
-    <div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;padding:32px">
-      <h1 style="font-size:20px;margin:0 0 12px">${heading}</h1>
-      <p style="color:#444;line-height:1.5;margin:0 0 24px">${body}</p>
-      <a href="${url}" style="display:inline-block;background:#111;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">${action}</a>
-      <p style="color:#888;font-size:12px;margin-top:24px">Or paste this link into your browser:<br/>${url}</p>
-    </div>
-  `;
+export async function sendEmail(input: EmailInput) {
+  const html = buildHtml(input);
 
   const apiKey = process.env.RESEND_API_KEY;
   if (apiKey) {
@@ -41,8 +50,8 @@ export async function sendEmail({
       },
       body: JSON.stringify({
         from,
-        to,
-        subject,
+        to: input.to,
+        subject: input.subject,
         html,
       }),
     });
@@ -55,6 +64,36 @@ export async function sendEmail({
   }
 
   console.warn(
-    `[email:console] RESEND_API_KEY is not set; email to ${to} was not delivered. Link: ${url}`,
+    `[email:console] RESEND_API_KEY is not set; email to ${input.to} was not delivered. Subject: ${input.subject}`,
   );
+}
+
+/**
+ * Confirms a new account by email. Never throws: a failure here must not break
+ * sign-up, so it is logged and swallowed.
+ */
+export async function sendWelcomeEmail({
+  to,
+  name,
+  appName,
+  appUrl,
+}: {
+  to: string;
+  name?: string | null;
+  appName: string;
+  appUrl: string;
+}) {
+  const greeting = name?.trim() ? `Hi ${name.trim()},` : "Hi,";
+  try {
+    await sendEmail({
+      to,
+      subject: `Welcome to ${appName}`,
+      heading: `Welcome to ${appName}`,
+      body: `${greeting} your account was created successfully. You can sign in any time and your chats will be waiting for you.`,
+      url: appUrl,
+      action: "Open the app",
+    });
+  } catch (error) {
+    console.error("[email] welcome message failed", (error as Error).message);
+  }
 }

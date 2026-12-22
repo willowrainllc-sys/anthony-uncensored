@@ -3,8 +3,9 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { twoFactor } from "better-auth/plugins";
 import { db } from "./db";
 import * as authSchema from "./auth-schema";
-import { sendEmail } from "./email";
+import { sendEmail, sendWelcomeEmail } from "./email";
 import { getSiteUrl, getTrustedOrigins } from "./site";
+import { getSystemConfig } from "./system";
 
 const isProduction = process.env.NODE_ENV === "production";
 const emailConfigured = Boolean(process.env.RESEND_API_KEY);
@@ -50,6 +51,21 @@ export const auth = betterAuth({
     cookieCache: {
       enabled: true,
       maxAge: 60 * 5,
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (user) => {
+          if (!user.email) return;
+          await sendWelcomeEmail({
+            to: user.email,
+            name: user.name,
+            appName: getSystemConfig().name,
+            appUrl: getSiteUrl(),
+          });
+        },
+      },
     },
   },
   plugins: [twoFactor()],
