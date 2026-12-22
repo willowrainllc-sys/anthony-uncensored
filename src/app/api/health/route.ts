@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import {
   getDatabaseUrl,
-  getDatabaseUrlSource,
   isDatabaseConfigured,
+  resolveDatabaseUrl,
 } from "@/lib/db-url";
 
 export const runtime = "nodejs";
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
   }
 
   const databaseUrl = getDatabaseUrl();
-  const databaseSource = getDatabaseUrlSource();
+  const databaseResolution = resolveDatabaseUrl();
 
   const env = {
     DATABASE_URL: Boolean(process.env.DATABASE_URL?.trim()),
@@ -84,12 +84,14 @@ export async function GET(request: NextRequest) {
     configured: boolean;
     source: string | null;
     host: string | null;
+    issues: string[];
     error?: string;
   } = {
     reachable: false,
     configured: isDatabaseConfigured(),
-    source: databaseSource,
-    host: hostOf(databaseUrl),
+    source: databaseResolution.source,
+    host: hostOf(databaseUrl) ?? (databaseResolution.source ? "invalid-url" : null),
+    issues: databaseResolution.issues,
   };
 
   if (databaseUrl) {
@@ -140,7 +142,7 @@ export async function GET(request: NextRequest) {
       database,
       note: ok
         ? "Environment and database look healthy."
-        : "Auth endpoints will fail until the missing/unreachable items above are fixed in the deployment environment.",
+        : "Auth endpoints will fail until the missing/unreachable items above are fixed in the deployment environment. See database.issues for clues about a malformed connection string.",
     },
     { status: 200, headers: { "Cache-Control": "no-store" } },
   );

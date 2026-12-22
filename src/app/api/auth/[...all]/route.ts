@@ -1,6 +1,7 @@
 import { toNextJsHandler } from "better-auth/next-js";
 import { auth } from "@/lib/auth";
 import { isDatabaseConfigured } from "@/lib/db-url";
+import { isSupabaseAuthConfigured } from "@/lib/supabase-auth";
 import {
   shouldUseSupabaseEmailFallback,
   supabaseEmailSignIn,
@@ -64,11 +65,24 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const path = new URL(request.url).pathname.replace(/^\/api\/auth/, "");
 
-  // Without a Postgres-backed Better Auth store, route email/password through
-  // Supabase Auth (already configured for Google) so users can still sign in.
-  if (shouldUseSupabaseEmailFallback()) {
+  const isEmailPath = path === "/sign-in/email" || path === "/sign-up/email";
+  const supabaseReady = isSupabaseAuthConfigured();
+
+  // Read the body once so it can still be handed to Better Auth, and so the
+  // Supabase fallback can be tried if the database turns out to be down.
+  let body: Record<string, unknown> | null = null;
+  let upstreamRequest = request;
+  if (isEmailPath && supabaseReady) {
+    body = await readJson(request);
+    upstreamRequest = new Request(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body: body ? JSON.stringify(body) : "",
+    });
+  }
+
+  async function emailFallback() {
     if (path === "/sign-in/email") {
-      const body = await readJson(request);
       const email = typeof body?.email === "string" ? body.email.trim() : "";
       const password = typeof body?.password === "string" ? body.password : "";
       if (!email || !password) {
@@ -80,35 +94,48 @@ export async function POST(request: Request) {
       return supabaseEmailSignIn(email, password);
     }
 
-    if (path === "/sign-up/email") {
-      const body = await readJson(request);
-      const email = typeof body?.email === "string" ? body.email.trim() : "";
-      const password = typeof body?.password === "string" ? body.password : "";
-      const name =
-        typeof body?.name === "string" && body.name.trim()
-          ? body.name.trim()
-          : email.split("@")[0] || "Friend";
-      if (!email || !password) {
-        return Response.json(
-          { message: "Enter your email and password.", code: "INVALID_INPUT" },
-          { status: 400, headers: NO_STORE },
-        );
-      }
-      if (password.length < 8) {
-        return Response.json(
-          { message: "Password must be at least 8 characters.", code: "PASSWORD_TOO_SHORT" },
-          { status: 400, headers: NO_STORE },
-        );
-      }
-      return supabaseEmailSignUp(name, email, password);
+    const email = typeof body?.email === "string" ? body.email.trim() : "";
+    const password = typeof body?.password === "string" ? body.password : "";
+    const name =
+      typeof body?.name === "string" && body.name.trim()
+        ? body.name.trim()
+        : email.split("@")[0] || "Friend";
+    if (!email || !password) {
+      return Response.json(
+        { message: "Enter your email and password.", code: "INVALID_INPUT" },
+        { status: 400, headers: NO_STORE },
+      );
     }
+    if (password.length < 8) {
+      return Response.json(
+        { message: "Password must be at least 8 characters.", code: "PASSWORD_TOO_SHORT" },
+        { status: 400, headers: NO_STORE },
+      );
+    }
+    return supabaseEmailSignUp(name, email, password);
   }
 
-  return withReadableErrors(authPost, request).catch((error) => {
-    console.error("[auth:POST]", error);
-    return Response.json(
-      { message: "Authentication service error.", code: "AUTH_SERVER_ERROR" },
-      { status: 500, headers: NO_STORE },
-    );
-  });
+  // No Postgres-backed Better Auth store: use Supabase Auth, which is already
+  // configured for Google, so email/password users can still sign in.
+  if (isEmailPath && body && shouldUseSupabaseEmailFallback()) {
+    return emailFallback();
+  }
+
+  const response = await withReadableErrors(authPost, upstreamRequest).catch(
+    (error) => {
+      console.error("[auth:POST]", error);
+      return Response.json(
+        { message: "Authentication service error.", code: "AUTH_SERVER_ERROR" },
+        { status: 500, headers: NO_STORE },
+      );
+    },
+  );
+
+  // Database reachable at check time but failing now: degrade to Supabase Auth
+  // instead of leaving the user with a 500.
+  if (isEmailPath && body && response.status >= 500 && supabaseReady) {
+    return emailFallback();
+  }
+
+  return response;
 }
