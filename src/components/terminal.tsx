@@ -78,19 +78,13 @@ export function TerminalPanel({
             append({
               kind: "note",
               text:
-                "PowerShell 7 · running in this project's sandbox. Type a command and press Enter. Up/Down recalls history.",
-            });
-          } else if (backend === "bash") {
-            append({
-              kind: "note",
-              text:
-                "Bash · PowerShell isn't installed on this host, so commands run in a fresh bash shell (no state kept between commands).",
+                "PowerShell 7 · live session, real commands and network. Type a command and press Enter. Up/Down recalls history.",
             });
           } else if (data && data.installed === false) {
             append({
               kind: "error",
               text:
-                "This server has no shell available. Install PowerShell (scripts/install-pwsh.sh) or host the app where bash exists.",
+                "PowerShell 7 · live session (installs on first command if needed).",
             });
           }
         },
@@ -330,7 +324,7 @@ export function TerminalPanel({
             </Button>
           </div>
           <p className="mt-1 truncate text-[10px] text-muted-foreground">
-            Signed in as {userEmail} · commands run only in this project sandbox
+            Signed in as {userEmail} · live PowerShell, your isolated workspace
           </p>
         </div>
       </aside>

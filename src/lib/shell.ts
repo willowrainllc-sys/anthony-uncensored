@@ -1,5 +1,5 @@
 import "server-only";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
 
 const PWSH_PATH =
@@ -14,13 +14,34 @@ const SENTINEL = "__AU_DONE__";
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][AB012]/g;
 
 const HAS_PWSH = fs.existsSync(/*turbopackIgnore: true*/ PWSH_PATH);
-const HAS_BASH = fs.existsSync(/*turbopackIgnore: true*/ "/bin/bash");
+const PWSH_RUNTIME = "/tmp/pwsh/pwsh";
+let pwshPromise: Promise<string> | null = null;
+/** Real PowerShell Core: use installed pwsh, else download official release to /tmp (cached per instance). */
+export function ensurePwsh(): Promise<string> {
+  if (fs.existsSync(PWSH_PATH)) return Promise.resolve(PWSH_PATH);
+  if (fs.existsSync(PWSH_RUNTIME)) return Promise.resolve(PWSH_RUNTIME);
+  if (!pwshPromise) {
+    pwshPromise = (async () => {
+      const version = process.env.PWSH_VERSION?.trim() || "7.4.6";
+      const url = `https://github.com/PowerShell/PowerShell/releases/download/v${version}/powershell-${version}-linux-x64.tar.gz`;
+      const res = await fetch(url);
+      if (!res.ok || !res.body) throw new Error(`PowerShell download failed (${res.status}).`);
+      fs.mkdirSync("/tmp/pwsh", { recursive: true });
+      const tarPath = "/tmp/pwsh.tar.gz";
+      fs.writeFileSync(tarPath, Buffer.from(await res.arrayBuffer()));
+      await new Promise<void>((resolve, reject) =>
+        execFile("/bin/tar", ["-xzf", tarPath, "-C", "/tmp/pwsh"], (e) => (e ? reject(e) : resolve())),
+      );
+      fs.chmodSync(PWSH_RUNTIME, 0o755);
+      return PWSH_RUNTIME;
+    })().catch((e) => { pwshPromise = null; throw e; });
+  }
+  return pwshPromise;
+}
 
 /** Which backend the terminal will use on this host. */
 export function shellCapability() {
-  if (HAS_PWSH) return "pwsh" as const;
-  if (HAS_BASH) return "bash" as const;
-  return "none" as const;
+  return "pwsh" as const; // installed or downloaded on first use
 }
 
 function cleanOutput(raw: string) {
@@ -29,31 +50,12 @@ function cleanOutput(raw: string) {
 }
 
 /**
- * Stateless fallback used when PowerShell isn't installed (e.g. serverless).
- * Runs a single command in a fresh shell and returns its output. Bash is used
- * if present because every Linux host has it without an install step.
+ * One-shot real PowerShell Core execution.
  */
-function runOneShot(command: string): Promise<ShellResult> {
-  const capability = shellCapability();
-  if (capability === "none") {
-    return Promise.reject(
-      new Error(
-        "This server has no shell available. Install PowerShell (scripts/install-pwsh.sh) or run the app somewhere with bash.",
-      ),
-    );
-  }
+async function runOneShot(command: string): Promise<ShellResult> {
+  const pwsh = await ensurePwsh();
   const startedAt = Date.now();
-  const child =
-    capability === "pwsh"
-      ? spawn(
-          /*turbopackIgnore: true*/ PWSH_PATH,
-          ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command],
-          { cwd: WORKDIR, env: { PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin", HOME: WORKDIR, NO_COLOR: "1", TERM: "dumb" } },
-        )
-      : spawn(/*turbopackIgnore: true*/ "/bin/bash", ["-lc", `Get-Date(){ date; }; Get-ChildItem(){ ls -la "$@"; }; Get-Location(){ pwd; }; Write-Host(){ echo "$@"; }; Write-Output(){ echo "$@"; }; Set-Content(){ local p="$1"; shift; printf "%s" "$*" > "$p"; }; Get-Content(){ cat "$1"; }; New-Item(){ touch "${@: -1}"; }; Remove-Item(){ rm -rf "$@"; }; ` + command], {
-          cwd: WORKDIR,
-          env: { PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin", HOME: WORKDIR, NO_COLOR: "1", TERM: "dumb" },
-        });
+  const child = spawn(/*turbopackIgnore: true*/ pwsh, ["-NoLogo","-NoProfile","-NonInteractive","-Command",command], { cwd: WORKDIR, env: { PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin", HOME: WORKDIR, NO_COLOR: "1", TERM: "dumb" } });
 
   return new Promise<ShellResult>((resolve, reject) => {
     let out = "";
@@ -131,15 +133,11 @@ class ShellSession {
     this.userId = userId;
   }
 
-  private ensure(): ChildProcessWithoutNullStreams {
+  private async ensure(): Promise<ChildProcessWithoutNullStreams> {
     if (this.child && !this.exited) return this.child;
-    if (!fs.existsSync(/*turbopackIgnore: true*/ PWSH_PATH)) {
-      throw new Error(
-        "PowerShell is not installed on this server. Run scripts/install-pwsh.sh.",
-      );
-    }
+    const pwsh = await ensurePwsh();
     const child = spawn(
-      /*turbopackIgnore: true*/ PWSH_PATH,
+      /*turbopackIgnore: true*/ pwsh,
       ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"],
       {
         cwd: WORKDIR,
@@ -215,18 +213,13 @@ class ShellSession {
     };
   }
 
-  run(command: string): Promise<ShellResult> {
-    if (!HAS_PWSH) {
-      // No persistent PowerShell on this host (serverless): run one-shot so the
-      // terminal still works when a shell exists, instead of failing outright.
-      return runOneShot(command);
-    }
+  async run(command: string): Promise<ShellResult> {
     if (this.job) {
       return Promise.reject(
         new Error("A command is still running. Wait for it or stop it first."),
       );
     }
-    const child = this.ensure();
+    const child = await this.ensure();
     if (this.exited) {
       return Promise.reject(new Error("The PowerShell session is not running."));
     }
