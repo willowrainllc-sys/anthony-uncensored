@@ -62,6 +62,10 @@ function normalise(raw: string): { url: string; issues: string[] } {
       issues.push("missing_host");
       return { url: "", issues };
     }
+    if (/your[-_]?password|your[-_]?user|\[password\]|\[user\]/i.test(value)) {
+      issues.push("placeholder_credentials");
+    }
+    if (/\\/.test(value)) issues.push("backslashes");
     return { url: value, issues };
   } catch {
     // Fall through and try to repair credentials that contain characters the
@@ -92,6 +96,23 @@ function normalise(raw: string): { url: string; issues: string[] } {
     issues.push("missing_host");
     return { url: "", issues };
   }
+
+  const hostname = host.replace(/^\[[^\]]*\]/, "").split(":")[0];
+  const portPart = host.includes(":") && !host.startsWith("[")
+    ? host.slice(host.lastIndexOf(":") + 1)
+    : "";
+  if (portPart && !/^\d+$/.test(portPart)) issues.push("invalid_port");
+  if (/^(host|hostname|your[-_]?host|port|user|username|password|db|database)$/i.test(hostname)) {
+    issues.push("placeholder_host");
+  }
+  if (/[\[\]<>]|your[-_]?password|your[-_]?user/i.test(userinfo)) {
+    issues.push("placeholder_credentials");
+  }
+  if (/\\/.test(value)) issues.push("backslashes");
+  if (/[\[\]<>]/.test(host) || /[\[\]<>]/.test(tail)) {
+    issues.push("brackets_in_host_or_query");
+  }
+
   const colon = userinfo.indexOf(":");
   const user = colon === -1 ? userinfo : userinfo.slice(0, colon);
   const pass = colon === -1 ? "" : userinfo.slice(colon + 1);
@@ -116,6 +137,7 @@ function normalise(raw: string): { url: string; issues: string[] } {
     issues.push("repaired_credentials");
     return { url: repaired, issues };
   } catch {
+    issues.push("unparseable_after_repair");
     issues.push("unparseable_url");
     return { url: "", issues };
   }
