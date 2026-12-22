@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { SITE } from "@/lib/branding";
 
 export function LogoMark({ className }: { className?: string }) {
   return (
@@ -66,7 +67,7 @@ export function Wordmark({
   return (
     <span className={cn("flex flex-col items-start leading-none", className)}>
       <span className="font-display text-[1.55em] font-black tracking-[0.14em] text-chrome">
-        ANTHONY
+        {SITE.shortName.toUpperCase()}
       </span>
       <span className="font-script -mt-[0.32em] pl-[0.9em] text-[2.05em] leading-none text-script">
         Uncensored

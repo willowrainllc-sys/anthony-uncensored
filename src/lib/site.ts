@@ -83,6 +83,8 @@ export function getTrustedOrigins() {
       getSiteOrigin(),
       "https://anthonyuncensored.com",
       "https://www.anthonyuncensored.com",
+      "https://freechatuncensored.com",
+      "https://www.freechatuncensored.com",
       "*.e2b.app",
       "http://localhost:*",
       ...fromEnv,
