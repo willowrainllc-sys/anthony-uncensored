@@ -9,6 +9,7 @@ import { Chat } from "@/components/chat";
 import { BrandLockup, LogoMark } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import WebAd from "@/components/web-ad";
+import { FooterSocial } from "@/components/community-links";
 
 export const metadata: Metadata = {
   title: `${SITE.name} — ${SITE.tagline}`,
@@ -92,6 +93,7 @@ export default async function Home() {
           <p>
             © {new Date().getFullYear()} {SITE.name}
           </p>
+          <FooterSocial />
           <div className="flex items-center gap-4">
             <Link href="/privacy" className="transition-colors hover:text-foreground">
               Privacy

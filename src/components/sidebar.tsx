@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { BrandLockup } from "@/components/brand";
 import { SITE } from "@/lib/branding";
 import WebAd from "@/components/web-ad";
+import { SidebarCommunity } from "@/components/community-links";
 import { cn } from "@/lib/utils";
 import type { SessionSummary } from "@/lib/chat";
 
@@ -100,7 +101,8 @@ export function Sidebar({
           </Button>
         </div>
 
-        <div className="mt-5 flex min-h-0 flex-1 flex-col">
+        <div className="mt-4 overflow-y-auto overscroll-contain"><SidebarCommunity /></div>
+        <div className="mt-2 flex min-h-0 flex-1 flex-col">
           <p className="px-4 pb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Recent chats
           </p>
