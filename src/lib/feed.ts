@@ -2,7 +2,8 @@ import "server-only";
 import { cookies } from "next/headers";
 import { readSettings } from "./user-settings";
 
-export interface FeedCard { id:string; title:string; body:string; link:string; source:string; publishedAt:string; topic:string }
+export interface FeedMedia { image?:string; imageLabel?:string; video?:string; videoLabel?:string; poster?:string }
+export interface FeedCard { id:string; title:string; body:string; link:string; source:string; publishedAt:string; topic:string; media?:FeedMedia }
 export interface FeedPrefs { prompt:string; schedule:string; updatedAt?:string }
 export const DEFAULT_FEED_PROMPT = "Make me a feed about my interests. Keep the tone clear and direct. Ensure it is quick to skim. Try to avoid clickbait.";
 const COOKIE = "au-feed";
@@ -58,9 +59,63 @@ async function fetchRss(url:string, topic:string): Promise<FeedCard[]> {
       const source=tag(b,"source")||(()=>{try{return new URL(link).hostname.replace(/^www\./,"")}catch{return "Source"}})();
       const date=tag(b,"pubDate")||tag(b,"published")||tag(b,"updated");
       const publishedAt = date && !Number.isNaN(Date.parse(date)) ? new Date(date).toISOString() : new Date().toISOString();
-      return { id:`${topic}-${i}-${link}`, title, body, link, source, publishedAt, topic };
+      const media:FeedMedia={};
+      const thumb=b.match(/<media:(?:thumbnail|content)[^>]+url="([^"]+\.(?:jpg|jpeg|png|webp)[^"]*)"/i)?.[1]
+        || b.match(/<enclosure[^>]+url="([^"]+)"[^>]+type="image\//i)?.[1]
+        || b.match(/<itunes:image[^>]+href="([^"]+)"/i)?.[1]
+        || b.match(/<img[^>]+src="([^"]+)"/i)?.[1];
+      if(thumb){media.image=thumb.replace(/&amp;/g,"&");media.imageLabel=`Source image · ${source}`;}
+      const vid=b.match(/<media:content[^>]+url="([^"]+\.(?:mp4|webm)[^"]*)"/i)?.[1]
+        || b.match(/<enclosure[^>]+url="([^"]+)"[^>]+type="video\//i)?.[1];
+      if(vid){media.video=vid.replace(/&amp;/g,"&");media.videoLabel=`Source video · ${source}`;media.poster=media.image;}
+      return { id:`${topic}-${i}-${link}`, title, body, link, source, publishedAt, topic, media };
     }).filter(c=>c.title && c.link.startsWith("http"));
   } catch { return []; }
+}
+
+async function commonsMedia(topic:string,kind:"bitmap"|"video"):Promise<{url:string;poster?:string}[]>{
+  try{
+    const u=new URL("https://commons.wikimedia.org/w/api.php");
+    u.search=new URLSearchParams({action:"query",generator:"search",gsrsearch:`${topic} filetype:${kind}`,
+      gsrnamespace:"6",gsrlimit:"6",prop:"imageinfo",iiprop:"url|mime",iiurlwidth:"800",format:"json"}).toString();
+    const r=await fetch(u,{headers:{"user-agent":"AnthonyFeed/1.0 (willow.rain.llc@gmail.com)"},
+      signal:AbortSignal.timeout(8000),next:{revalidate:86400}});
+    if(!r.ok)return[];
+    const d:any=await r.json();const pages=Object.values(d?.query?.pages||{}) as any[];
+    return pages.sort((a,b)=>(a.index||0)-(b.index||0)).flatMap(pg=>{
+      const ii=pg.imageinfo?.[0];if(!ii)return[];
+      if(kind==="video")return /video\/(webm|mp4)/.test(ii.mime||"")?[{url:ii.url,poster:ii.thumburl}]:[];
+      return /image\/(jpeg|png|webp)/.test(ii.mime||"")&&ii.thumburl?[{url:ii.thumburl}]:[];
+    });
+  }catch{return[];}
+}
+function hash(s:string){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h;}
+async function enrichMedia(cards:FeedCard[]):Promise<FeedCard[]>{
+  const topics=[...new Set(cards.map(c=>c.topic))].slice(0,5);
+  const pool=new Map<string,{images:{url:string}[];videos:{url:string;poster?:string}[]}>();
+  await Promise.all(topics.map(async t=>{
+    const [images,videos]=await Promise.all([commonsMedia(t,"bitmap"),commonsMedia(t,"video")]);
+    pool.set(t,{images,videos});
+  }));
+  const used=new Map<string,number>();
+  return cards.map(c=>{
+    const media:FeedMedia={...(c.media||{})};
+    const p=pool.get(c.topic);const n=used.get(c.topic)||0;used.set(c.topic,n+1);
+    if(!media.image&&p?.images.length){
+      media.image=p.images[n%p.images.length].url;
+      media.imageLabel=`Matching image · Wikimedia Commons`;
+    }
+    if(!media.image){
+      media.image=`https://image.pollinations.ai/prompt/${encodeURIComponent(c.title+" editorial photo, no text")}?width=800&height=450&nologo=true&seed=${hash(c.id)%100000}`;
+      media.imageLabel="Generated image · Sana";
+    }
+    if(!media.video&&p?.videos.length&&n%3===0){
+      const v=p.videos[Math.floor(n/3)%p.videos.length];
+      media.video=v.url;media.poster=v.poster||media.image;
+      media.videoLabel="Matching video · Wikimedia Commons";
+    }
+    return {...c,media};
+  });
 }
 
 export async function generateFeed(prefs:FeedPrefs): Promise<{cards:FeedCard[];topics:string[];generatedAt:string}> {
@@ -80,5 +135,5 @@ export async function generateFeed(prefs:FeedPrefs): Promise<{cards:FeedCard[];t
     const key=c.title.toLowerCase().slice(0,80); if(seen.has(key)) continue; seen.add(key); cards.push(c);
     if(cards.length>=20) break;
   }
-  return { cards, topics:ts, generatedAt:new Date().toISOString() };
+  return { cards:await enrichMedia(cards), topics:ts, generatedAt:new Date().toISOString() };
 }

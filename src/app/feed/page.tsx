@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Newspaper, Pencil, RefreshCw, MessageSquare, Plug, MonitorSmartphone, Settings } from "lucide-react";
 import { toast } from "sonner";
 
-interface Card { id:string; title:string; body:string; link:string; source:string; publishedAt:string; topic:string }
+interface Card { id:string; title:string; body:string; link:string; source:string; publishedAt:string; topic:string; media?:{image?:string;imageLabel?:string;video?:string;videoLabel?:string;poster?:string} }
 function stripHtml(s:string){return (s||"").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();}
 function ago(iso:string){const s=(Date.now()-Date.parse(iso))/1000;if(s<3600)return `${Math.max(1,Math.round(s/60))}m ago`;if(s<86400)return `${Math.round(s/3600)}h ago`;return `${Math.round(s/86400)}d ago`;}
 
@@ -33,6 +33,7 @@ export default function FeedPage(){
   }
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4 pb-24 pt-8">
+      <style>{`@keyframes feed-zoom{from{transform:scale(1)}to{transform:scale(1.12) translate(-1.5%,1.5%)}}`}</style>
       <h1 className="font-display text-3xl font-bold">Feed</h1>
       <section className="mt-5 rounded-3xl bg-card p-5 shadow-sm ring-1 ring-border">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Your feed prompt</p>
@@ -69,6 +70,22 @@ export default function FeedPage(){
                 <h2 className="text-lg font-semibold leading-snug">{stripHtml(c.title)}</h2>
                 <time className="shrink-0 text-xs text-muted-foreground">{ago(c.publishedAt)}</time>
               </div>
+              {c.media?.video?(
+                <figure className="mt-3">
+                  <video src={c.media.video} poster={c.media.poster||c.media.image} controls muted playsInline preload="metadata"
+                    aria-label={stripHtml(c.title)} className="aspect-video w-full rounded-2xl bg-black object-cover" />
+                  <figcaption className="mt-1 text-[11px] text-muted-foreground">{c.media.videoLabel}</figcaption>
+                </figure>
+              ):c.media?.image?(
+                <figure className="mt-3 overflow-hidden rounded-2xl">
+                  <div className="relative aspect-video w-full overflow-hidden bg-muted">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={c.media.image} alt="" loading="lazy" className="h-full w-full object-cover [animation:feed-zoom_14s_ease-in-out_infinite_alternate]" />
+                    <span className="absolute bottom-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white">Animated preview</span>
+                  </div>
+                  <figcaption className="mt-1 text-[11px] text-muted-foreground">{c.media.imageLabel}</figcaption>
+                </figure>
+              ):null}
               {c.body?<p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{stripHtml(c.body)}</p>:null}
               <p className="mt-2 text-sm"><span className="text-muted-foreground">{c.source} · {c.topic} · </span>
                 <a href={c.link} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">Read source</a></p>
