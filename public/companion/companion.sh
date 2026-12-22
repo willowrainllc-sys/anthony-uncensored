@@ -17,11 +17,11 @@ echo "Paired with $SERVER. Polling for commands (Ctrl+C to stop). Shell: ${ALLOW
 while true; do
   resp=$(curl -s -X POST "$SERVER/api/remote" -H 'Content-Type: application/json' \
     -H "Authorization: Bearer $TOKEN" -d '{"action":"poll","wait":20000}' || echo '{}')
-  printf '%s' "$resp" | python3 - "$SERVER" "$TOKEN" <<'PY'
+  RESP="$resp" python3 - "$SERVER" "$TOKEN" <<'PY'
 import json, os, subprocess, sys, urllib.request
 server, token = sys.argv[1], sys.argv[2]
 try:
-    data = json.load(sys.stdin)
+    data = json.loads(os.environ.get("RESP") or "{}")
 except Exception:
     data = {}
 for cmd in data.get("commands", []):
