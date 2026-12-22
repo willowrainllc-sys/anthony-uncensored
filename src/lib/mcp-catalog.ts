@@ -1,0 +1,82 @@
+/**
+ * MCP server catalogue for the hamburger MCP panel.
+ * Scope "Global" = available to the agent in every chat (per-user toggle).
+ * Remote servers speak Streamable HTTP JSON-RPC; Playwright is a local
+ * stdio server, so it is listed honestly as companion/terminal-run and
+ * its agent tools activate when a reachable endpoint is configured.
+ */
+export interface McpServerDef {
+  id: string;
+  label: string;
+  blurb: string;
+  /** Remote Streamable-HTTP MCP endpoint, or null for local stdio. */
+  url: string | null;
+  transport: "http" | "stdio";
+  defaultEnabled: boolean;
+  keyHint?: string;
+  toolsHint: string;
+}
+
+export const MCP_SCOPE = "Global" as const;
+
+export const MCP_SERVERS: readonly McpServerDef[] = [
+  {
+    id: "playwright", label: "Playwright", defaultEnabled: true, transport: "stdio", url: null,
+    blurb: "Browser automation — navigate, click, type, screenshot.",
+    toolsHint: "browser_navigate, browser_click, browser_type, browser_snapshot…",
+    keyHint: "Local stdio server (npx @playwright/mcp). Set a reachable endpoint in Settings to call it from chat.",
+  },
+  {
+    id: "kaggle", label: "Kaggle", defaultEnabled: true, transport: "http", url: "https://www.kaggle.com/mcp",
+    blurb: "Datasets, competitions, notebooks and models.",
+    toolsHint: "search datasets/competitions, download files…",
+    keyHint: "Kaggle API token as bearer key if the endpoint asks for auth.",
+  },
+  {
+    id: "neon", label: "Neon", defaultEnabled: false, transport: "http", url: "https://mcp.neon.tech/mcp",
+    blurb: "Neon Postgres projects, branches and SQL.",
+    toolsHint: "list projects, run SQL, create branch…",
+    keyHint: "Neon API key as bearer key.",
+  },
+  {
+    id: "context7", label: "Context7", defaultEnabled: false, transport: "http", url: "https://mcp.context7.com/mcp",
+    blurb: "Up-to-date library documentation for coding.",
+    toolsHint: "resolve-library-id, get-library-docs…",
+    keyHint: "Optional Context7 API key for higher limits.",
+  },
+  {
+    id: "rube", label: "Rube", defaultEnabled: false, transport: "http", url: "https://rube.app/mcp",
+    blurb: "Composio Rube — hundreds of app tools behind one MCP.",
+    toolsHint: "search tools, execute app actions…",
+    keyHint: "Rube/Composio API key as bearer key.",
+  },
+  {
+    id: "firecrawl", label: "Firecrawl", defaultEnabled: false, transport: "http", url: "https://mcp.firecrawl.dev/v2/mcp",
+    blurb: "Web scraping, crawling and search for the agent.",
+    toolsHint: "firecrawl_scrape, firecrawl_search, firecrawl_crawl…",
+    keyHint: "Firecrawl API key as bearer key.",
+  },
+  {
+    id: "supabase", label: "Supabase", defaultEnabled: false, transport: "http", url: "https://mcp.supabase.com/mcp",
+    blurb: "Supabase projects, tables, SQL and edge functions.",
+    toolsHint: "list tables, execute SQL, apply migration…",
+    keyHint: "Supabase personal access token as bearer key.",
+  },
+] as const;
+
+export function findMcpServer(id: string): McpServerDef | null {
+  return MCP_SERVERS.find((s) => s.id === id) ?? null;
+}
+
+export const mcpVaultId = (id: string) => `mcp:${id}`;
+export const MCP_CONFIG_COOKIE = "au-mcp-config";
+
+export interface McpCustomServer { id: string; label: string; url: string; blurb?: string }
+export interface McpConfig {
+  /** id -> enabled override (absent = catalogue default) */
+  enabled: Record<string, boolean>;
+  /** id -> endpoint override */
+  urls: Record<string, string>;
+  custom: McpCustomServer[];
+}
+export const EMPTY_MCP_CONFIG: McpConfig = { enabled: {}, urls: {}, custom: [] };

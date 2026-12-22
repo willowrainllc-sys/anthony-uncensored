@@ -28,6 +28,8 @@ import {
 } from "@/lib/model-router";
 import { resolveChatTarget, ModelUnavailableError } from "@/lib/llm";
 import { executeTool, routeToolIntent } from "@/lib/connector-tools";
+import { selectedProviderTarget } from "@/lib/provider-server";
+import { callMcpTool, listMcpTools } from "@/lib/mcp-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -324,6 +326,42 @@ export async function POST(request: NextRequest) {
       ? options.find((o) => o.id === decision.modelId) ?? null
       : null);
 
+  // MCP agent tools: /mcp <server> <tool> {json} [approve], or
+  // /mcp <server> tools to list. Write tools need the approve suffix.
+  const mcpMatch = lastUserMessage.content.trim().match(/^\/mcp\s+(\S+)(?:\s+(\S+))?(?:\s+([\s\S]*))?$/i);
+  if (mcpMatch) {
+    const [, serverId, toolName, rest] = mcpMatch;
+    let text: string;
+    try {
+      if (!toolName || toolName.toLowerCase() === "tools") {
+        const tools = await listMcpTools(serverId);
+        text = `**MCP ${serverId}** — ${tools.length} agent tools:\n\n` +
+          tools.map((t) => `- \`${t.name}\`${t.readOnly ? " (read-only)" : ""}${t.description ? ` — ${t.description.slice(0, 120)}` : ""}`).join("\n") +
+          `\n\nRun one with \`/mcp ${serverId} <tool> {}\``;
+      } else {
+        const approved = /\bapprove\s*$/i.test(rest ?? "");
+        const jsonText = (rest ?? "").replace(/\bapprove\s*$/i, "").trim();
+        let args: Record<string, unknown> = {};
+        if (jsonText) {
+          try { args = JSON.parse(jsonText) as Record<string, unknown>; }
+          catch { throw new Error("Arguments must be JSON, e.g. /mcp context7 resolve-library-id {\"libraryName\":\"react\"}"); }
+        }
+        const outcome = await callMcpTool(serverId, toolName, args, approved);
+        text = outcome.needsApproval
+          ? `Approval needed: **${serverId}/${toolName}** is a write action.\n\nArguments: \`${JSON.stringify(args)}\`\n\nReply with \`/mcp ${serverId} ${toolName} ${JSON.stringify(args)} approve\` to run it.`
+          : outcome.ok
+            ? `**${serverId}/${toolName}** result:\n\n\`\`\`json\n${JSON.stringify(outcome.result, null, 2).slice(0, 6000)}\n\`\`\``
+            : `**${serverId}/${toolName}** could not run: ${outcome.error}`;
+      }
+    } catch (error) {
+      text = `**MCP ${serverId}** could not run: ${(error as Error).message}`;
+    }
+    return withQuota(streamTextAnswer(
+      text, persistedSessionId, `MCP · ${serverId}`,
+      (message) => store.append(persistedSessionId, message),
+    ));
+  }
+
   // Connector tools (Muse-style agent actions): a matched intent or an
   // explicit /tool command runs the connected connector's tool. Read
   // tools run now; write tools stop for explicit approval.
@@ -382,7 +420,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (chatModel.provider === "free") {
+  // Bring-your-own provider (hamburger Provider panel): when the user has
+  // selected one, chat routes through their key/model. Upstream failure
+  // still falls back to the free chain below, honestly labelled.
+  const providerTarget = await selectedProviderTarget().catch(() => null);
+
+  if (!providerTarget && chatModel.provider === "free") {
     try {
       const answer = await fetchFreeAnswer(messages);
       return withQuota(streamTextAnswer(
@@ -405,7 +448,7 @@ export async function POST(request: NextRequest) {
 
   let target;
   try {
-    target = resolveChatTarget(chatModel);
+    target = providerTarget ?? resolveChatTarget(chatModel);
   } catch (error) {
     const e = error as ModelUnavailableError;
     try {
@@ -497,7 +540,7 @@ export async function POST(request: NextRequest) {
           sse({
             type: "session",
             sessionId: persistedSessionId,
-            model: chatModel.label,
+            model: providerTarget ? providerTarget.label : chatModel.label,
           }),
         ),
       );

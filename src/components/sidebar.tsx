@@ -1,12 +1,14 @@
 "use client";
 
-import { MessageSquarePlus, MessagesSquare, MonitorSmartphone, Newspaper, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { Blocks, Cpu, GraduationCap, MessageSquarePlus, MessagesSquare, MonitorSmartphone, Newspaper, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BrandLockup } from "@/components/brand";
 import { SITE } from "@/lib/branding";
 import WebAd from "@/components/web-ad";
 import { SidebarCommunity } from "@/components/community-links";
+import { McpPanel, ProviderPanel } from "@/components/hamburger-panels";
 import { cn } from "@/lib/utils";
 import type { SessionSummary } from "@/lib/chat";
 
@@ -43,6 +45,7 @@ export function Sidebar({
   onSelect,
   onDelete,
 }: SidebarProps) {
+  const [panel, setPanel] = useState<"provider" | "mcp" | null>(null);
   return (
     <>
       <div
@@ -84,6 +87,15 @@ export function Sidebar({
           <a href="/connectors" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">Connectors</a>
           <a href="/remote" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
             <MonitorSmartphone className="size-4" /> Remote
+          </a>
+          <button type="button" onClick={() => setPanel("provider")} className="flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium hover:bg-muted">
+            <Cpu className="size-4" /> Provider
+          </button>
+          <button type="button" onClick={() => setPanel("mcp")} className="flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium hover:bg-muted">
+            <Blocks className="size-4" /> MCP
+          </button>
+          <a href="/tutorial" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
+            <GraduationCap className="size-4" /> Tutorial
           </a>
         </nav>
 
@@ -162,6 +174,8 @@ export function Sidebar({
           <WebAd format="sidebar" className="empty:hidden" />
         </div>
       </aside>
+      {panel === "provider" && <ProviderPanel onClose={() => setPanel(null)} />}
+      {panel === "mcp" && <McpPanel onClose={() => setPanel(null)} />}
     </>
   );
 }
