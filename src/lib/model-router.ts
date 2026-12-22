@@ -22,10 +22,12 @@ export function resolveModelOptions(): ModelOption[] {
 
   return MODEL_CATALOG.map((model) => {
     let status: ModelOption["status"];
-    if (model.provider === "ideavo") {
-      status = ideavoReady ? "ready" : "needs-key";
-    } else if (model.provider === "huggingface") {
-      status = hfReady ? "ready" : "needs-key";
+    if (model.modality === "video") {
+      status = "local";
+    } else if (model.provider === "ideavo" || model.provider === "huggingface" || model.provider === "free") {
+      // Keyless fallback chain (chat) and free Sana (images) run without keys;
+      // a Hugging Face key in Connectors unlocks exact hosted models.
+      status = "ready";
     } else if (model.provider === "free") {
       status = "ready";
     } else {

@@ -23,8 +23,8 @@ interface ModelsResponse {
 
 const STATUS_TEXT: Record<ModelOption["status"], string> = {
   ready: "Ready",
-  "needs-key": "Needs key",
-  local: "Local",
+  "needs-key": "Add key in Connectors",
+  local: "Needs GPU",
 };
 
 function ModalityIcon({ modality }: { modality: ModelModality }) {
@@ -150,6 +150,7 @@ export function ModelPicker({
             ))}
           </div>
         )}
+      <a href="/connectors" className="block border-t border-border px-3 py-2.5 text-xs font-medium text-brand hover:underline">Connectors — add API keys (Hugging Face, GitHub, Vercel…)</a>
       </PopoverContent>
     </Popover>
   );

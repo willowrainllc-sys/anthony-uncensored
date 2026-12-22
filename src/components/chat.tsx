@@ -533,6 +533,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
             <div className={`flex items-end gap-2${paywalled ? " hidden" : ""}`}>
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div className="flex items-center gap-2">
+                  <a href="/connectors" className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">Connectors</a>
                   <ModelPicker
                     value={modelId}
                     onChange={setModelId}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { CreditCard, LogOut, User as UserIcon } from "lucide-react";
+import { CreditCard, LogOut, Plug, User as UserIcon } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
@@ -73,6 +73,12 @@ export function AccountMenu({
           <Link href="/account">
             <UserIcon className="size-4" />
             Account
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/connectors">
+            <Plug className="size-4" />
+            Connectors
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>

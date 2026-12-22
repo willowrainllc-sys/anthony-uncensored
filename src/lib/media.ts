@@ -1,5 +1,6 @@
 import "server-only";
 import { envValue } from "./env";
+import { getConnectorKey } from "./connectors-vault";
 
 const ROUTER = "https://router.huggingface.co";
 
@@ -140,7 +141,7 @@ export async function generateImage(
   size = 1024,
   model?: string,
 ): Promise<GeneratedImage> {
-  const token = getHfToken();
+  const token = getHfToken() || (await getConnectorKey("hugging-face").catch(() => null)) || "";
   const cleanPrompt = prompt.slice(0, 1500);
   const errors: string[] = [];
 
