@@ -28,6 +28,16 @@ function hostOf(value: string | undefined) {
   }
 }
 
+function urlParts(value: string | undefined) {
+  if (!value) return { host: null, path: null };
+  try {
+    const u = new URL(value.trim().replace(/^['"]|['"]$/g, ""));
+    return { host: u.host, path: u.pathname };
+  } catch {
+    return { host: "invalid-url", path: null };
+  }
+}
+
 export async function GET(request: NextRequest) {
   const gate = process.env.HEALTH_TOKEN?.trim();
   if (gate) {
@@ -134,12 +144,22 @@ export async function GET(request: NextRequest) {
     env.BETTER_AUTH_SECRET &&
     env.BETTER_AUTH_URL;
 
+  const ideavoBase = urlParts(process.env.IDEAVO_BASE_URL);
+  const ideavo = {
+    baseHost: ideavoBase.host,
+    basePath: ideavoBase.path,
+    model:
+      process.env.IDEAVO_MODEL?.trim().replace(/^['"]|['"]$/g, "") || null,
+    keyPresent: env.IDEAVO_API_KEY,
+  };
+
   return Response.json(
     {
       ok: Boolean(ok),
       checkedAt: new Date().toISOString(),
       env,
       database,
+      ideavo,
       note: ok
         ? "Environment and database look healthy."
         : "Auth endpoints will fail until the missing/unreachable items above are fixed in the deployment environment. See database.issues for clues about a malformed connection string.",
