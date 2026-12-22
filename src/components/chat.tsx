@@ -159,6 +159,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("terminal") === "1") setTerminalOpen(true); }, []);
   const [modelId, setModelId] = useState<string>(AUTO_ID);
   const [activeModelLabel, setActiveModelLabel] = useState<string | null>(null);
 

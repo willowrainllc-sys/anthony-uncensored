@@ -72,7 +72,7 @@ export function AccountMenu({
         <DropdownMenuItem asChild>
           <Link href="/account">
             <UserIcon className="size-4" />
-            Account
+            Settings
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
@@ -80,6 +80,9 @@ export function AccountMenu({
             <Plug className="size-4" />
             Connectors
           </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/?terminal=1">Terminal / PowerShell</Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href="/billing">

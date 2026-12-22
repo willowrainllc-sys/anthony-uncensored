@@ -7,6 +7,7 @@ import { BrandLockup } from "@/components/brand";
 import { GoogleSignInButton } from "@/components/google-sign-in";
 import { getBillingStatus, PLAN, formatPrice } from "@/lib/billing";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { SettingsPanel } from "@/components/settings-panel";
 
 export const metadata: Metadata = {
   title: "Account",
@@ -24,13 +25,13 @@ export default async function AccountPage() {
         aria-hidden
         className="absolute inset-0 bg-[radial-gradient(45rem_30rem_at_50%_8%,rgba(53,163,255,0.22),transparent_70%)]"
       />
-      <div className="relative z-10 w-full max-w-sm">
+      <div className="relative z-10 w-full max-w-xl">
         <div className="mb-6 flex items-center justify-between gap-3">
           <BrandLockup className="text-lg" />
           <ThemeToggle compact />
         </div>
         <div className="glass-panel neon-frame rounded-2xl p-6">
-          <h1 className="text-xl font-semibold tracking-tight">Account</h1>
+          <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
           {session ? (
             <>
               <p className="mt-2 text-sm text-muted-foreground">
@@ -54,10 +55,12 @@ export default async function AccountPage() {
                     {billing?.reason === "subscribed"
                       ? "Active"
                       : billing?.reason === "trial"
-                        ? "Free trial"
+                        ? "Free · 10 chats + 15 images/day"
                         : `${formatPrice(PLAN.amount, PLAN.currency)} / month`}
                   </span>
                 </Link>
+                <Link href="/connectors" className="flex min-h-11 w-full items-center justify-between rounded-lg border border-border bg-card/60 px-4 text-sm font-semibold text-foreground hover:border-brand/50"><span>Connectors</span><span className="text-xs font-normal text-muted-foreground">100+ tools</span></Link>
+                <Link href="/?terminal=1" className="flex min-h-11 w-full items-center justify-between rounded-lg border border-border bg-card/60 px-4 text-sm font-semibold text-foreground hover:border-brand/50"><span>Terminal / PowerShell</span><span className="text-xs font-normal text-muted-foreground">Live</span></Link>
                 <Link
                   href="/"
                   className="brand-btn flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold"
@@ -73,6 +76,7 @@ export default async function AccountPage() {
                   </button>
                 </form>
               </div>
+              <SettingsPanel />
             </>
           ) : (
             <>

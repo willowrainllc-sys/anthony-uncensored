@@ -12,6 +12,7 @@ import {
   type ChatStreamEvent,
 } from "@/lib/chat";
 import { getSystemConfig } from "@/lib/system";
+import { readSettings, settingsPrompt } from "@/lib/user-settings";
 import { detectMediaIntent, extractPrompt } from "@/lib/media-intent";
 import { generateImage, getHfToken } from "@/lib/media";
 import { persistMedia } from "@/lib/storage";
@@ -159,7 +160,7 @@ async function fetchOpenAiAnswer(
     body: JSON.stringify({
       model,
       messages: [
-        { role: "system", content: getSystemConfig().prompt },
+        { role: "system", content: getSystemConfig().prompt + "\n" + settingsPrompt(await readSettings()) },
         ...messages.slice(-12),
       ],
     }),
@@ -409,7 +410,7 @@ export async function POST(request: NextRequest) {
         stream: true,
         temperature: 0.7,
         messages: [
-          { role: "system", content: getSystemConfig().prompt },
+          { role: "system", content: getSystemConfig().prompt + "\n" + settingsPrompt(await readSettings()) },
           ...messages,
         ],
       }),
