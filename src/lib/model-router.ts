@@ -6,6 +6,7 @@ import {
   type ModelModality,
   type ModelOption,
 } from "./model-catalog";
+import { envValue } from "./env";
 
 /**
  * Server-side availability resolution. A model is only offered as "ready" when
@@ -16,10 +17,8 @@ import {
  * This keeps the picker honest: no option that a click would turn into an error.
  */
 export function resolveModelOptions(): ModelOption[] {
-  const ideavoReady = Boolean(process.env.IDEAVO_API_KEY?.trim());
-  const hfReady = Boolean(
-    process.env.HUGGINGFACE_API_KEY?.trim() || process.env.HF_TOKEN?.trim(),
-  );
+  const ideavoReady = Boolean(envValue("IDEAVO_API_KEY"));
+  const hfReady = Boolean(envValue("HUGGINGFACE_API_KEY") || envValue("HF_TOKEN"));
 
   return MODEL_CATALOG.map((model) => {
     let status: ModelOption["status"];
@@ -37,7 +36,7 @@ export function resolveModelOptions(): ModelOption[] {
 }
 
 export function defaultChatModelId() {
-  return process.env.IDEAVO_MODEL?.trim() || "deepseek/deepseek-v4.1-flash-1017";
+  return envValue("IDEAVO_MODEL") || "deepseek/deepseek-v4.1-flash-1017";
 }
 
 const CODE_HINTS =

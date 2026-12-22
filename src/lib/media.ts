@@ -1,9 +1,10 @@
 import "server-only";
+import { envValue } from "./env";
 
 const ROUTER = "https://router.huggingface.co";
 
 const IMAGE_MODELS = (
-  process.env.HF_IMAGE_MODELS ??
+  envValue("HF_IMAGE_MODELS") ||
   "black-forest-labs/FLUX.1-schnell,stabilityai/stable-diffusion-xl-base-1.0"
 )
   .split(",")
@@ -19,8 +20,8 @@ function orderedImageModels(preferred?: string) {
 
 export function getHfToken() {
   return (
-    process.env.HUGGINGFACE_API_KEY?.trim() ||
-    process.env.HF_TOKEN?.trim() ||
+    envValue("HUGGINGFACE_API_KEY") ||
+    envValue("HF_TOKEN") ||
     ""
   );
 }

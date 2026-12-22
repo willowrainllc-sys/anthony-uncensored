@@ -132,8 +132,12 @@ export async function POST(request: Request) {
   );
 
   // Database reachable at check time but failing now: degrade to Supabase Auth
-  // instead of leaving the user with a 500.
-  if (isEmailPath && body && response.status >= 500 && supabaseReady) {
+  // instead of leaving the user with a 500. Sign-in also falls back on rejected
+  // credentials so accounts created in Supabase during an outage keep working
+  // after the Postgres URL is repaired.
+  const fallbackStatus =
+    path === "/sign-in/email" ? response.status >= 400 : response.status >= 500;
+  if (isEmailPath && body && fallbackStatus && supabaseReady) {
     return emailFallback();
   }
 

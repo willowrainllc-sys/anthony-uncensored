@@ -1,3 +1,5 @@
+import { envValue } from "./env";
+
 export interface SystemConfig {
   /** Display name shown in the chat header. */
   name: string;
@@ -27,9 +29,9 @@ const DEFAULT_SYSTEM: SystemConfig = {
  *   IDEAVO_SYSTEM_PROMPT=...    full instruction block
  */
 export function getSystemConfig(): SystemConfig {
-  const prompt = process.env.IDEAVO_SYSTEM_PROMPT?.trim();
-  const name = process.env.IDEAVO_SYSTEM_NAME?.trim();
-  const tagline = process.env.IDEAVO_SYSTEM_TAGLINE?.trim();
+  const prompt = envValue("IDEAVO_SYSTEM_PROMPT");
+  const name = envValue("IDEAVO_SYSTEM_NAME");
+  const tagline = envValue("IDEAVO_SYSTEM_TAGLINE");
 
   return {
     name: name || DEFAULT_SYSTEM.name,

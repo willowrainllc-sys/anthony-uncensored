@@ -1,4 +1,5 @@
 import "server-only";
+import { envValue } from "./env";
 
 export type SocialProviderId =
   | "google"
@@ -42,7 +43,7 @@ export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [
 ] as const;
 
 function env(...names: string[]) {
-  const values = names.map((name) => process.env[name]?.trim() ?? "");
+  const values = names.map((name) => envValue(name));
   return values.every(Boolean) ? values : null;
 }
 
@@ -101,6 +102,6 @@ export function buildSocialProviders() {
 /** IDs of the providers that are actually configured on this deployment. */
 export function getEnabledProviders(): SocialProviderId[] {
   return PROVIDER_DEFINITIONS.filter((definition) =>
-    definition.env.every((name) => Boolean(process.env[name]?.trim())),
+    definition.env.every((name) => Boolean(envValue(name))),
   ).map((definition) => definition.id);
 }

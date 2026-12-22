@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { createHash, randomBytes } from "node:crypto";
+import { envValue } from "./env";
 
 const ACCESS_COOKIE = "au-sb-access";
 const REFRESH_COOKIE = "au-sb-refresh";
@@ -12,21 +13,12 @@ const ACCESS_MAX_AGE = 60 * 60 * 24 * 7;
 const REFRESH_MAX_AGE = 60 * 60 * 24 * 30;
 
 export function getSupabaseAuthUrl() {
-  return (
-    process.env.SUPABASE_URL ??
-    process.env.NEXT_PUBLIC_SUPABASE_URL ??
-    ""
-  )
-    .trim()
+  return (envValue("SUPABASE_URL") || envValue("NEXT_PUBLIC_SUPABASE_URL"))
     .replace(/\/+$/, "");
 }
 
 export function getSupabaseAnonKey() {
-  return (
-    process.env.SUPABASE_ANON_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
-    ""
-  ).trim();
+  return envValue("SUPABASE_ANON_KEY") || envValue("NEXT_PUBLIC_SUPABASE_ANON_KEY");
 }
 
 export function isSupabaseAuthConfigured() {

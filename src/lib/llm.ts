@@ -1,5 +1,6 @@
 import "server-only";
 import type { ModelOption } from "./model-catalog";
+import { envValue } from "./env";
 
 /**
  * Resolves a catalogue model to the HTTP target that can serve a streaming
@@ -25,15 +26,15 @@ const HF_ROUTER = "https://router.huggingface.co/v1";
 
 export function getHfToken() {
   return (
-    process.env.HUGGINGFACE_API_KEY?.trim() ||
-    process.env.HF_TOKEN?.trim() ||
+    envValue("HUGGINGFACE_API_KEY") ||
+    envValue("HF_TOKEN") ||
     ""
   );
 }
 
 export function resolveChatTarget(model: ModelOption): ChatTarget {
   if (model.provider === "ideavo") {
-    const apiKey = process.env.IDEAVO_API_KEY?.trim() || "";
+    const apiKey = envValue("IDEAVO_API_KEY");
     if (!apiKey) {
       throw new ModelUnavailableError(
         "The default chat model needs IDEAVO_API_KEY in the environment.",
@@ -41,7 +42,7 @@ export function resolveChatTarget(model: ModelOption): ChatTarget {
       );
     }
     return {
-      baseUrl: process.env.IDEAVO_BASE_URL?.trim() || "https://pulse.ideavo.ai/v1",
+      baseUrl: envValue("IDEAVO_BASE_URL") || "https://pulse.ideavo.ai/v1",
       apiKey,
       model: model.id,
     };
@@ -56,7 +57,7 @@ export function resolveChatTarget(model: ModelOption): ChatTarget {
       );
     }
     return {
-      baseUrl: process.env.HF_ROUTER_URL?.trim() || HF_ROUTER,
+      baseUrl: envValue("HF_ROUTER_URL") || HF_ROUTER,
       apiKey,
       model: model.id,
     };

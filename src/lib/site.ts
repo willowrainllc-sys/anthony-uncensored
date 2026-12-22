@@ -1,4 +1,5 @@
 import { DEFAULT_SITE_URL } from "./branding";
+import { envValue } from "./env";
 
 export { DEFAULT_SITE_URL };
 
@@ -9,8 +10,8 @@ export { DEFAULT_SITE_URL };
  */
 export function getSiteUrl() {
   const raw =
-    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-    process.env.BETTER_AUTH_URL?.trim() ||
+    envValue("NEXT_PUBLIC_SITE_URL") ||
+    envValue("BETTER_AUTH_URL") ||
     DEFAULT_SITE_URL;
   return raw.replace(/\/+$/, "");
 }
@@ -72,7 +73,7 @@ export function getProviderCallbackUrl(provider: string) {
  * same build works in the sandbox and behind the preview proxy.
  */
 export function getTrustedOrigins() {
-  const fromEnv = (process.env.BETTER_AUTH_TRUSTED_ORIGINS ?? "")
+  const fromEnv = envValue("BETTER_AUTH_TRUSTED_ORIGINS")
     .split(",")
     .map((value) => value.trim())
     .filter(Boolean);
