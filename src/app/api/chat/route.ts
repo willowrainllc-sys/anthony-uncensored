@@ -12,6 +12,8 @@ import {
   type ChatStreamEvent,
 } from "@/lib/chat";
 import { getSystemConfig } from "@/lib/system";
+import { detectMediaIntent, extractPrompt } from "@/lib/media-intent";
+import { generateImage, getHfToken } from "@/lib/media";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +24,98 @@ const API_KEY = process.env.IDEAVO_API_KEY;
 
 function sse(event: ChatStreamEvent) {
   return `data: ${JSON.stringify(event)}\n\n`;
+}
+
+function streamMedia({
+  kind,
+  prompt,
+  sessionId,
+  hasToken,
+}: {
+  kind: "image" | "video";
+  prompt: string;
+  sessionId: string;
+  hasToken: boolean;
+}) {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: ChatStreamEvent) =>
+        controller.enqueue(encoder.encode(sse(event)));
+
+      send({ type: "session", sessionId });
+      send({
+        type: "media",
+        media: { kind, status: "pending", prompt },
+      });
+
+      if (kind === "video") {
+        send({
+          type: "delta",
+          text: "Video generation isn't wired up yet — Hugging Face's hosted inference doesn't serve text-to-video models. I can generate an image now, or you can run Wan 2.1/2.2 or HunyuanVideo locally in ComfyUI.",
+        });
+        send({ type: "media", media: { kind, status: "failed", prompt } });
+        send({ type: "done" });
+        controller.close();
+        return;
+      }
+
+      if (!hasToken) {
+        send({
+          type: "delta",
+          text: "Image generation needs a free Hugging Face token. Add HUGGINGFACE_API_KEY to .env and restart the server, then ask again.",
+        });
+        send({ type: "media", media: { kind, status: "failed", prompt } });
+        send({ type: "done" });
+        controller.close();
+        return;
+      }
+
+      try {
+        const image = await generateImage(prompt);
+        await db
+          .insert(chatMessages)
+          .values({
+            sessionId,
+            role: "assistant",
+            content: `![${prompt.slice(0, 80)}](${image.dataUrl.slice(0, 900)})`,
+          })
+          .catch(() => {});
+        send({
+          type: "media",
+          media: {
+            kind,
+            status: "ready",
+            prompt,
+            src: image.dataUrl,
+            model: image.model,
+          },
+        });
+        send({
+          type: "delta",
+          text: `Here's your image, generated with ${image.model}.`,
+        });
+      } catch (error) {
+        send({
+          type: "delta",
+          text: `I couldn't generate that image. ${(error as Error).message}`,
+        });
+        send({ type: "media", media: { kind, status: "failed", prompt } });
+      }
+
+      send({ type: "done" });
+      controller.close();
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -120,6 +214,16 @@ export async function POST(request: NextRequest) {
   });
 
   const persistedSessionId = sessionId;
+
+  const mediaIntent = detectMediaIntent(lastUserMessage.content);
+  if (mediaIntent) {
+    return streamMedia({
+      kind: mediaIntent,
+      prompt: extractPrompt(lastUserMessage.content),
+      sessionId: persistedSessionId,
+      hasToken: Boolean(getHfToken()),
+    });
+  }
 
   let upstream: Response;
   try {

@@ -6,10 +6,17 @@ export interface ChatMessage {
 }
 
 export interface ChatStreamEvent {
-  type: "delta" | "error" | "done" | "session";
+  type: "delta" | "error" | "done" | "session" | "media";
   text?: string;
   message?: string;
   sessionId?: string;
+  media?: {
+    kind: "image" | "video";
+    status: "pending" | "ready" | "failed";
+    prompt?: string;
+    src?: string;
+    model?: string;
+  };
 }
 
 export interface SessionSummary {
