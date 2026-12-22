@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { resolveSession } from "@/lib/session";
+import { getBillingStatus } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { chatMessages } from "@/lib/chat-schema";
 import { generateImage } from "@/lib/media";
@@ -15,7 +16,19 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "Sign in to generate images." }, { status: 401 });
   }
 
-  let body: { prompt?: unknown; size?: unknown; messageId?: unknown };
+  const access = await getBillingStatus(session);
+  if (!access.hasAccess) {
+    return Response.json(
+      {
+        error:
+          "Your free trial has ended. Subscribe to generate images.",
+        code: "TRIAL_EXPIRED",
+      },
+      { status: 402 },
+    );
+  }
+
+  let body: { prompt?: unknown; size?: unknown; messageId?: unknown; model?: unknown };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -38,8 +51,11 @@ export async function POST(request: NextRequest) {
       ? body.size
       : 1024;
 
+  const requestedModel =
+    typeof body.model === "string" ? body.model.trim() : undefined;
+
   try {
-    const image = await generateImage(prompt, size);
+    const image = await generateImage(prompt, size, requestedModel);
 
     if (session.kind === "better-auth" && typeof body.messageId === "string") {
       const [row] = await db

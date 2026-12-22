@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { resolveSession } from "@/lib/session";
+import { getBillingStatus } from "@/lib/billing";
 import { getChatStore } from "@/lib/chat-store";
 import {
   isChatMessage,
@@ -13,13 +14,19 @@ import { getSystemConfig } from "@/lib/system";
 import { detectMediaIntent, extractPrompt } from "@/lib/media-intent";
 import { generateImage, getHfToken } from "@/lib/media";
 import { persistMedia } from "@/lib/storage";
+import {
+  AUTO_ID,
+  type ModelOption,
+} from "@/lib/model-catalog";
+import {
+  resolveModelOptions,
+  routeAutoMessage,
+  resolveRequestedModel,
+} from "@/lib/model-router";
+import { resolveChatTarget, ModelUnavailableError } from "@/lib/llm";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const BASE_URL = process.env.IDEAVO_BASE_URL ?? "https://pulse.ideavo.ai/v1";
-const MODEL = process.env.IDEAVO_MODEL ?? "deepseek/deepseek-v4.1-flash-1017";
-const API_KEY = process.env.IDEAVO_API_KEY;
 
 function sse(event: ChatStreamEvent) {
   return `data: ${JSON.stringify(event)}\n\n`;
@@ -30,12 +37,14 @@ function streamMedia({
   prompt,
   sessionId,
   hasToken,
+  imageModel,
   append,
 }: {
   kind: "image" | "video";
   prompt: string;
   sessionId: string;
   hasToken: boolean;
+  imageModel?: string;
   append: (message: ChatMessage) => Promise<void>;
 }) {
   const encoder = new TextEncoder();
@@ -53,7 +62,7 @@ function streamMedia({
       if (kind === "video") {
         send({
           type: "delta",
-          text: "Video generation isn't wired up yet — Hugging Face's hosted inference doesn't serve text-to-video models. I can generate an image now, or you can run Wan 2.1/2.2 or HunyuanVideo locally in ComfyUI.",
+          text: "Video models (Wan 2.2, HunyuanVideo, LTX) are open source but run locally — Hugging Face's hosted inference doesn't serve text-to-video. Run one in ComfyUI and I can call it, or switch to an image model for a still.",
         });
         send({ type: "media", media: { kind, status: "failed", prompt } });
         send({ type: "done" });
@@ -62,7 +71,7 @@ function streamMedia({
       }
 
       try {
-        const image = await generateImage(prompt);
+        const image = await generateImage(prompt, 1024, imageModel);
         const stored = await persistMedia(image.dataUrl, "images").catch(() => ({
           src: image.dataUrl,
           stored: false,
@@ -130,12 +139,15 @@ async function fetchFreeAnswer(messages: ChatMessage[]): Promise<string> {
 function streamTextAnswer(
   answer: string,
   sessionId: string,
+  model: string,
   append: (message: ChatMessage) => Promise<void>,
 ) {
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      controller.enqueue(encoder.encode(sse({ type: "session", sessionId })));
+      controller.enqueue(
+        encoder.encode(sse({ type: "session", sessionId, model })),
+      );
       controller.enqueue(encoder.encode(sse({ type: "delta", text: answer })));
       await append({ role: "assistant", content: answer }).catch(() => {});
       controller.enqueue(encoder.encode(sse({ type: "done" })));
@@ -157,6 +169,17 @@ export async function POST(request: NextRequest) {
   if (!session) {
     return Response.json({ error: "Sign in to chat." }, { status: 401 });
   }
+  const access = await getBillingStatus(session);
+  if (!access.hasAccess) {
+    return Response.json(
+      {
+        error:
+          "Your free trial has ended. Subscribe to keep chatting, coding and creating images.",
+        code: "TRIAL_EXPIRED",
+      },
+      { status: 402 },
+    );
+  }
   const store = getChatStore(session);
 
   let body: unknown;
@@ -168,6 +191,8 @@ export async function POST(request: NextRequest) {
 
   const rawMessages = (body as { messages?: unknown }).messages;
   const rawSessionId = (body as { sessionId?: unknown }).sessionId;
+  const rawModel = (body as { model?: unknown }).model;
+  const requestedModel = typeof rawModel === "string" ? rawModel : undefined;
 
   if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
     return Response.json({ error: "Send at least one message." }, { status: 400 });
@@ -222,41 +247,101 @@ export async function POST(request: NextRequest) {
 
   const persistedSessionId = sessionId;
 
-  const mediaIntent = detectMediaIntent(lastUserMessage.content);
-  if (mediaIntent) {
+  // Resolve which model to run. Auto inspects the message; an explicit pick must
+  // be ready, otherwise we fall back to the default chat model.
+  const options = resolveModelOptions();
+  const auto = requestedModel === AUTO_ID || !requestedModel;
+  const decision = auto
+    ? routeAutoMessage(lastUserMessage.content, options)
+    : null;
+  const chosen =
+    resolveRequestedModel(requestedModel, options) ??
+    (decision?.modelId
+      ? options.find((o) => o.id === decision.modelId) ?? null
+      : null);
+
+  const mediaKind: "image" | "video" | null =
+    decision?.modality === "image" || decision?.modality === "video"
+      ? decision.modality
+      : chosen?.modality === "image" || chosen?.modality === "video"
+        ? chosen.modality
+        : detectMediaIntent(lastUserMessage.content);
+
+  if (mediaKind) {
+    const chosenImage =
+      chosen?.modality === "image"
+        ? chosen.id
+        : options.find((o) => o.modality === "image" && o.status === "ready")?.id;
     return streamMedia({
-      kind: mediaIntent,
+      kind: mediaKind,
       prompt: extractPrompt(lastUserMessage.content),
       sessionId: persistedSessionId,
-      hasToken: true,
+      hasToken: Boolean(getHfToken()),
+      imageModel: chosenImage,
       append: (message) => store.append(persistedSessionId, message),
     });
   }
 
-  if (!API_KEY) {
+  const chatModel: ModelOption | null =
+    chosen && chosen.modality === "chat"
+      ? chosen
+      : options.find((o) => o.modality === "chat" && o.status === "ready") ?? null;
+
+  if (!chatModel) {
+    return Response.json(
+      { error: "No chat model is configured.", code: "LLM_NOT_CONFIGURED" },
+      { status: 503 },
+    );
+  }
+
+  if (chatModel.provider === "free") {
     try {
       const answer = await fetchFreeAnswer(messages);
-      return streamTextAnswer(answer, persistedSessionId, (message) =>
-        store.append(persistedSessionId, message),
+      return streamTextAnswer(
+        answer,
+        persistedSessionId,
+        chatModel.label,
+        (message) => store.append(persistedSessionId, message),
       );
     } catch {
       return Response.json(
-        { error: "Could not reach the model provider. Try again." },
+        { error: "Could not reach the free model provider. Try again." },
         { status: 502 },
+      );
+    }
+  }
+
+  let target;
+  try {
+    target = resolveChatTarget(chatModel);
+  } catch (error) {
+    const e = error as ModelUnavailableError;
+    try {
+      const answer = await fetchFreeAnswer(messages);
+      return streamTextAnswer(
+        answer,
+        persistedSessionId,
+        "Free public chat",
+        (message) => store.append(persistedSessionId, message),
+      );
+    } catch {
+      return Response.json(
+        { error: e.message, code: e.code ?? "MODEL_UNAVAILABLE" },
+        { status: 503 },
       );
     }
   }
 
   let upstream: Response;
   try {
-    upstream = await fetch(`${BASE_URL}/chat/completions`, {
+    upstream = await fetch(`${target.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${API_KEY}`,
+        Authorization: `Bearer ${target.apiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: target.model,
         stream: true,
         temperature: 0.7,
         messages: [
@@ -276,8 +361,11 @@ export async function POST(request: NextRequest) {
   if (!upstream.ok || !upstream.body) {
     try {
       const answer = await fetchFreeAnswer(messages);
-      return streamTextAnswer(answer, persistedSessionId, (message) =>
-        store.append(persistedSessionId, message),
+      return streamTextAnswer(
+        answer,
+        persistedSessionId,
+        "Free public chat",
+        (message) => store.append(persistedSessionId, message),
       );
     } catch {
       return Response.json(
@@ -293,7 +381,13 @@ export async function POST(request: NextRequest) {
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       controller.enqueue(
-        encoder.encode(sse({ type: "session", sessionId: persistedSessionId })),
+        encoder.encode(
+          sse({
+            type: "session",
+            sessionId: persistedSessionId,
+            model: chatModel.label,
+          }),
+        ),
       );
       let buffer = "";
       let answer = "";

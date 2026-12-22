@@ -5,6 +5,7 @@ import { resolveSession } from "@/lib/session";
 import { SITE } from "@/lib/branding";
 import { BrandLockup } from "@/components/brand";
 import { GoogleSignInButton } from "@/components/google-sign-in";
+import { getBillingStatus, PLAN, formatPrice } from "@/lib/billing";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export const metadata: Metadata = {
@@ -15,6 +16,7 @@ export const metadata: Metadata = {
 
 export default async function AccountPage() {
   const session = await resolveSession(await headers());
+  const billing = session ? await getBillingStatus(session) : null;
 
   return (
     <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-hidden bg-background px-4 py-10 text-foreground">
@@ -43,6 +45,19 @@ export default async function AccountPage() {
                 </p>
               ) : null}
               <div className="mt-6 grid gap-2">
+                <Link
+                  href="/billing"
+                  className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-border bg-card/60 px-4 text-sm font-semibold text-foreground transition-colors hover:border-brand/50"
+                >
+                  <span>{PLAN.name}</span>
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {billing?.reason === "subscribed"
+                      ? "Active"
+                      : billing?.reason === "trial"
+                        ? "Free trial"
+                        : `${formatPrice(PLAN.amount, PLAN.currency)} / month`}
+                  </span>
+                </Link>
                 <Link
                   href="/"
                   className="brand-btn flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold"

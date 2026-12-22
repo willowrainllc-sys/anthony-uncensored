@@ -41,8 +41,19 @@ export async function GET(request: NextRequest) {
     BETTER_AUTH_URL: Boolean(process.env.BETTER_AUTH_URL?.trim()),
     NEXT_PUBLIC_SITE_URL: Boolean(process.env.NEXT_PUBLIC_SITE_URL?.trim()),
     IDEAVO_API_KEY: Boolean(process.env.IDEAVO_API_KEY?.trim()),
+    IDEAVO_BASE_URL: Boolean(process.env.IDEAVO_BASE_URL?.trim()),
+    IDEAVO_MODEL: Boolean(process.env.IDEAVO_MODEL?.trim()),
     SUPABASE_URL: Boolean(process.env.SUPABASE_URL?.trim()),
     SUPABASE_ANON_KEY: Boolean(process.env.SUPABASE_ANON_KEY?.trim()),
+    STRIPE_SECRET_KEY: Boolean(process.env.STRIPE_SECRET_KEY?.trim()),
+    STRIPE_WEBHOOK_SECRET: Boolean(process.env.STRIPE_WEBHOOK_SECRET?.trim()),
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: Boolean(
+      process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim(),
+    ),
+    SVIX_API_KEY: Boolean(process.env.SVIX_API_KEY?.trim()),
+    SVIX_APP_ID: Boolean(process.env.SVIX_APP_ID?.trim()),
+    SVIX_BASE_URL: Boolean(process.env.SVIX_BASE_URL?.trim()),
+    HUGGINGFACE_API_KEY: Boolean(process.env.HUGGINGFACE_API_KEY?.trim()),
   };
 
   let database: {

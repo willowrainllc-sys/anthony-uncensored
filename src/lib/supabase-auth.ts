@@ -53,6 +53,8 @@ export interface SupabaseUser {
   id: string;
   email: string;
   name: string;
+  /** ISO timestamp from Supabase `created_at`; drives the free-trial window. */
+  createdAt?: string;
 }
 
 export interface SupabaseSession {
@@ -75,7 +77,11 @@ function normalizeUser(raw: unknown): SupabaseUser | null {
     (typeof metadata.name === "string" && metadata.name) ||
     email.split("@")[0] ||
     "Friend";
-  return { id, email, name };
+  const createdAt =
+    typeof record.created_at === "string" && record.created_at
+      ? record.created_at
+      : undefined;
+  return { id, email, name, createdAt };
 }
 
 export function createPkcePair() {

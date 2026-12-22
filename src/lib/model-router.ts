@@ -1,0 +1,132 @@
+import "server-only";
+import {
+  AUTO_ID,
+  AUTO_MODEL,
+  MODEL_CATALOG,
+  type ModelModality,
+  type ModelOption,
+} from "./model-catalog";
+
+/**
+ * Server-side availability resolution. A model is only offered as "ready" when
+ * the deployment can actually reach it:
+ *   - ideavo models need IDEAVO_API_KEY
+ *   - huggingface models need a Hugging Face token
+ *   - local models are never "ready" on the server (they need a local runtime)
+ * This keeps the picker honest: no option that a click would turn into an error.
+ */
+export function resolveModelOptions(): ModelOption[] {
+  const ideavoReady = Boolean(process.env.IDEAVO_API_KEY?.trim());
+  const hfReady = Boolean(
+    process.env.HUGGINGFACE_API_KEY?.trim() || process.env.HF_TOKEN?.trim(),
+  );
+
+  return MODEL_CATALOG.map((model) => {
+    let status: ModelOption["status"];
+    if (model.provider === "ideavo") {
+      status = ideavoReady ? "ready" : "needs-key";
+    } else if (model.provider === "huggingface") {
+      status = hfReady ? "ready" : "needs-key";
+    } else if (model.provider === "free") {
+      status = "ready";
+    } else {
+      status = "local";
+    }
+    return { ...model, status };
+  });
+}
+
+export function defaultChatModelId() {
+  return process.env.IDEAVO_MODEL?.trim() || "deepseek/deepseek-v4.1-flash-1017";
+}
+
+const CODE_HINTS =
+  /\b(code|function|bug|error|stack|compile|typescript|javascript|python|sql|regex|refactor|api|class|component|test|script|debug|deploy|docker|git|terminal|powershell)\b/i;
+const IMAGE_HINTS =
+  /\b(image|picture|photo|draw|drawing|illustration|render|painting|portrait|wallpaper|poster|logo|icon|sketch|artwork|art)\b/i;
+const VIDEO_HINTS = /\b(video|clip|animation|animate|movie|reel|footage|gif)\b/i;
+
+export interface RouteDecision {
+  /** The concrete model id to use, or null when the auto-router must fall back. */
+  modelId: string | null;
+  modality: ModelModality;
+  /** Why the router chose this, for the UI badge. */
+  reason: string;
+}
+
+/**
+ * The "Auto" router. Given the user's latest message and the currently ready
+ * options, choose the best fit. It prefers the configured Ideavo chat model for
+ * text/code, flips to an image model for visual requests, and reports video
+ * requests as unsupported on hosted inference (local only).
+ */
+export function routeAutoMessage(
+  message: string,
+  options: ModelOption[],
+): RouteDecision {
+  const ready = (modality: ModelModality) =>
+    options.filter((o) => o.modality === modality && o.status === "ready");
+
+  if (VIDEO_HINTS.test(message)) {
+    return {
+      modelId: null,
+      modality: "video",
+      reason: "Video needs a local runtime",
+    };
+  }
+
+  if (IMAGE_HINTS.test(message)) {
+    const image = ready("image")[0];
+    if (image) {
+      return {
+        modelId: image.id,
+        modality: "image",
+        reason: `Chose ${image.label} for the image request`,
+      };
+    }
+  }
+
+  const chats = ready("chat");
+  if (chats.length > 0) {
+    const pick = (special?: (c: ModelOption) => boolean) =>
+      chats.find((c) => c.provider === "ideavo") ??
+      (special ? chats.find(special) : undefined) ??
+      chats.find((c) => c.provider === "huggingface") ??
+      chats.find((c) => c.provider === "free") ??
+      chats[0];
+    if (CODE_HINTS.test(message)) {
+      const preferred = pick((c) => /deepseek|qwen/i.test(c.label));
+      return {
+        modelId: preferred.id,
+        modality: "chat",
+        reason: `Chose ${preferred.label} for coding`,
+      };
+    }
+    const preferred = pick();
+    return {
+      modelId: preferred.id,
+      modality: "chat",
+      reason: `Chose ${preferred.label}`,
+    };
+  }
+
+  return { modelId: null, modality: "chat", reason: "No model is configured" };
+}
+
+/**
+ * Validates a model id the client asked for and resolves it to the option the
+ * server will run. Unknown ids fall back to the default chat model. Auto is
+ * resolved separately by the caller (it needs the message).
+ */
+export function resolveRequestedModel(
+  requested: string | undefined,
+  options: ModelOption[],
+): ModelOption | null {
+  if (!requested || requested === AUTO_ID) return null;
+  const match = options.find((o) => o.id === requested);
+  if (!match) return null;
+  if (match.status !== "ready") return null;
+  return match;
+}
+
+export { AUTO_MODEL, AUTO_ID };

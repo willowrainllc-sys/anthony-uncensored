@@ -8,6 +8,13 @@
       "when": 1796728838761,
       "tag": "0000_ordinary_virginia_dare",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797926157811,
+      "tag": "0001_purchases",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,8 @@ export interface ChatStreamEvent {
   text?: string;
   message?: string;
   sessionId?: string;
+  /** Human label of the model that produced this reply. */
+  model?: string;
   media?: {
     kind: "image" | "video";
     status: "pending" | "ready" | "failed";

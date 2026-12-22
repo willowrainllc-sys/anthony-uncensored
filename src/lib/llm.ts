@@ -1,0 +1,76 @@
+import "server-only";
+import type { ModelOption } from "./model-catalog";
+
+/**
+ * Resolves a catalogue model to the HTTP target that can serve a streaming
+ * chat completion. Both Ideavo and Hugging Face expose an OpenAI-compatible
+ * `/chat/completions`, so one code path drives both. Local-only models are
+ * rejected here because they need a runtime this server does not host.
+ */
+export interface ChatTarget {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
+
+export class ModelUnavailableError extends Error {
+  code: string;
+  constructor(message: string, code: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+const HF_ROUTER = "https://router.huggingface.co/v1";
+
+export function getHfToken() {
+  return (
+    process.env.HUGGINGFACE_API_KEY?.trim() ||
+    process.env.HF_TOKEN?.trim() ||
+    ""
+  );
+}
+
+export function resolveChatTarget(model: ModelOption): ChatTarget {
+  if (model.provider === "ideavo") {
+    const apiKey = process.env.IDEAVO_API_KEY?.trim() || "";
+    if (!apiKey) {
+      throw new ModelUnavailableError(
+        "The default chat model needs IDEAVO_API_KEY in the environment.",
+        "LLM_NOT_CONFIGURED",
+      );
+    }
+    return {
+      baseUrl: process.env.IDEAVO_BASE_URL?.trim() || "https://pulse.ideavo.ai/v1",
+      apiKey,
+      model: model.id,
+    };
+  }
+
+  if (model.provider === "huggingface") {
+    const apiKey = getHfToken();
+    if (!apiKey) {
+      throw new ModelUnavailableError(
+        `${model.label} needs a Hugging Face token. Add HUGGINGFACE_API_KEY to the environment.`,
+        "MODEL_NEEDS_KEY",
+      );
+    }
+    return {
+      baseUrl: process.env.HF_ROUTER_URL?.trim() || HF_ROUTER,
+      apiKey,
+      model: model.id,
+    };
+  }
+
+  if (model.provider === "free") {
+    throw new ModelUnavailableError(
+      `${model.label} is served by the public free fallback, not the OpenAI-compatible router.`,
+      "MODEL_FREE_FALLBACK",
+    );
+  }
+
+  throw new ModelUnavailableError(
+    `${model.label} is a local model. It needs llama.cpp or Ollama running next to the app — hosted deployment can't serve it.`,
+    "MODEL_LOCAL_ONLY",
+  );
+}

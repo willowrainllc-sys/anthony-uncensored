@@ -2,6 +2,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as authSchema from "./auth-schema";
 import * as chatSchema from "./chat-schema";
+import * as billingSchema from "./billing-schema";
 
 const globalForDb = globalThis as unknown as {
   pool?: Pool;
@@ -18,5 +19,5 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 export const db = drizzle(pool, {
-  schema: { ...authSchema, ...chatSchema },
+  schema: { ...authSchema, ...chatSchema, ...billingSchema },
 });

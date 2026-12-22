@@ -64,23 +64,37 @@ export function TerminalPanel({
 
   useEffect(() => {
     if (!open || lines.length > 0) return;
-    append({
-      kind: "note",
-      text:
-        "PowerShell 7.4 · runs inside this project's sandbox. Type a command and press Enter. Up/Down recalls history.",
-    });
     void fetch("/api/shell", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
-      .then((data: { workdir?: string; installed?: boolean } | null) => {
-        if (data?.workdir) setCwd(data.workdir);
-        if (data && data.installed === false) {
-          append({
-            kind: "error",
-            text:
-              "PowerShell isn't installed on this server yet. Run scripts/install-pwsh.sh.",
-          });
-        }
-      })
+      .then(
+        (data: {
+          workdir?: string;
+          installed?: boolean;
+          backend?: "pwsh" | "bash" | "none";
+        } | null) => {
+          if (data?.workdir) setCwd(data.workdir);
+          const backend = data?.backend;
+          if (backend === "pwsh") {
+            append({
+              kind: "note",
+              text:
+                "PowerShell 7 · running in this project's sandbox. Type a command and press Enter. Up/Down recalls history.",
+            });
+          } else if (backend === "bash") {
+            append({
+              kind: "note",
+              text:
+                "Bash · PowerShell isn't installed on this host, so commands run in a fresh bash shell (no state kept between commands).",
+            });
+          } else if (data && data.installed === false) {
+            append({
+              kind: "error",
+              text:
+                "This server has no shell available. Install PowerShell (scripts/install-pwsh.sh) or host the app where bash exists.",
+            });
+          }
+        },
+      )
       .catch(() => {
         /* status is advisory only */
       });

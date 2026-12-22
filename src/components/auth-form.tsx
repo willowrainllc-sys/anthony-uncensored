@@ -317,7 +317,7 @@ export function AuthForm({
   return (
     <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-hidden bg-background px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] sm:py-10">
       <video
-        className="absolute inset-0 size-full object-cover opacity-45 [filter:grayscale(1)_brightness(0.6)] motion-reduce:hidden"
+        className="absolute inset-0 size-full object-cover opacity-[0.12] [filter:grayscale(1)_brightness(0.85)] motion-reduce:hidden dark:opacity-45 dark:[filter:grayscale(1)_brightness(0.6)]"
         src="/auth-bg.mp4"
         poster="/auth-bg.jpg"
         autoPlay
@@ -329,7 +329,7 @@ export function AuthForm({
       />
       <div
         aria-hidden
-        className="absolute inset-0 hidden bg-[url('/auth-bg.jpg')] bg-cover bg-center opacity-40 motion-reduce:block"
+        className="absolute inset-0 hidden bg-[url('/auth-bg.jpg')] bg-cover bg-center opacity-[0.1] motion-reduce:block dark:opacity-40"
       />
       <div aria-hidden className="absolute inset-0 bg-background/70" />
       <div

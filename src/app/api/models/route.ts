@@ -1,10 +1,26 @@
-import {MODEL_PRESETS} from '@/lib/model-presets';
-export const dynamic='force-dynamic';
-// Additive fallback: never blocks UI on backend. Probes LLM with short timeout.
-export async function GET(){
- const baseUrl=process.env.LLM_BASE_URL; let live=false;
- if(baseUrl){try{const c=new AbortController();const t=setTimeout(()=>c.abort(),2500);
-  const r=await fetch(`${baseUrl.replace(/\/$/,'')}/models`,{signal:c.signal,cache:'no-store'});clearTimeout(t);live=r.ok;}catch{live=false;}}
- const models=MODEL_PRESETS.map(m=>({...m,status:live&&m.provider==='ollama'?'ready':m.status}));
- return Response.json({ok:true,fallback:!live,backend:live?'ready':'offline',models});
+import { resolveModelOptions } from "@/lib/model-router";
+import { AUTO_MODEL } from "@/lib/model-catalog";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * Returns the model catalogue with live availability. The picker uses this so
+ * it never shows a model that the current deployment can't actually run.
+ * Auto is always first and always available.
+ */
+export async function GET() {
+  const models = resolveModelOptions();
+  return Response.json(
+    {
+      ok: true,
+      auto: AUTO_MODEL,
+      models,
+      counts: {
+        ready: models.filter((m) => m.status === "ready").length,
+        total: models.length,
+      },
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

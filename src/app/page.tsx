@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { resolveSession } from "@/lib/session";
+import { getBillingStatus } from "@/lib/billing";
 import { getSystemConfig } from "@/lib/system";
 import { SITE } from "@/lib/branding";
 import { Chat } from "@/components/chat";
@@ -20,6 +21,16 @@ export default async function Home() {
 
   if (session) {
     const { name, tagline } = getSystemConfig();
+    const billing = await getBillingStatus(session);
+    const planLabel =
+      billing.reason === "subscribed"
+        ? "Anthony Pro"
+        : billing.reason === "trial" && billing.trialEndsAt
+          ? `Free trial · ${Math.max(
+              1,
+              Math.ceil((billing.trialEndsAt.getTime() - Date.now()) / 86_400_000),
+            )} day(s) left`
+          : null;
     return (
       <Chat
         name={name}
@@ -28,6 +39,8 @@ export default async function Home() {
         imageEnabled={Boolean(
           process.env.HUGGINGFACE_API_KEY?.trim() || process.env.HF_TOKEN?.trim(),
         )}
+        hasAccess={billing.hasAccess}
+        planLabel={planLabel}
       />
     );
   }

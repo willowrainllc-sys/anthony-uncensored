@@ -10,6 +10,13 @@ const IMAGE_MODELS = (
   .map((model) => model.trim())
   .filter(Boolean);
 
+/** Orders the configured models so a requested model is tried first, if known. */
+function orderedImageModels(preferred?: string) {
+  if (!preferred) return IMAGE_MODELS;
+  const rest = IMAGE_MODELS.filter((model) => model !== preferred);
+  return [preferred, ...rest];
+}
+
 export function getHfToken() {
   return (
     process.env.HUGGINGFACE_API_KEY?.trim() ||
@@ -130,24 +137,36 @@ async function generateFreeImage(
 export async function generateImage(
   prompt: string,
   size = 1024,
+  model?: string,
 ): Promise<GeneratedImage> {
   const token = getHfToken();
   const cleanPrompt = prompt.slice(0, 1500);
+  const errors: string[] = [];
 
   if (token) {
-    for (const model of IMAGE_MODELS) {
+    for (const candidate of orderedImageModels(model)) {
       for (const attempt of [tryRouter, tryInferenceApi]) {
         try {
-          const dataUrl = await attempt(model, cleanPrompt, size, token);
-          return { dataUrl, model, width: size, height: size };
-        } catch {
-          // fall through to the free public model
+          const dataUrl = await attempt(candidate, cleanPrompt, size, token);
+          return { dataUrl, model: candidate, width: size, height: size };
+        } catch (error) {
+          errors.push(`${candidate}: ${(error as Error).message}`);
         }
       }
     }
   }
 
-  return generateFreeImage(cleanPrompt, size);
+  try {
+    return await generateFreeImage(cleanPrompt, size);
+  } catch (error) {
+    errors.push(`free image model: ${(error as Error).message}`);
+  }
+
+  throw new Error(
+    errors.length > 0
+      ? `No image model could run. ${errors[0]}`
+      : "No image model is configured.",
+  );
 }
 
 export function getMediaConfig() {

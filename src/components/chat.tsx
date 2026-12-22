@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   History,
@@ -23,6 +24,8 @@ import { InstallPrompt } from "@/components/install-prompt";
 import WebAd from "@/components/web-ad";
 import { BrandLockup, LogoMark } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ModelPicker } from "@/components/model-picker";
+import { AUTO_ID } from "@/lib/model-catalog";
 import type { ChatStreamEvent, SessionSummary } from "@/lib/chat";
 
 interface MediaAttachment {
@@ -44,6 +47,10 @@ interface ChatProps {
   tagline: string;
   user: { name: string; email: string };
   imageEnabled: boolean;
+  /** Whether the caller may use paid features (trial or subscription). */
+  hasAccess: boolean;
+  /** Human label for the current plan state, e.g. "Free trial". */
+  planLabel: string | null;
 }
 
 const SUGGESTIONS = [
@@ -140,14 +147,17 @@ function MessageBody({ content }: { content: string }) {
   );
 }
 
-export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
+export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paywalled, setPaywalled] = useState(!hasAccess);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [modelId, setModelId] = useState<string>(AUTO_ID);
+  const [activeModelLabel, setActiveModelLabel] = useState<string | null>(null);
 
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
@@ -245,6 +255,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId: activeId,
+          model: modelId,
           messages: history.map(({ role, content: text }) => ({ role, content: text })),
         }),
         signal: controller.signal,
@@ -252,6 +263,9 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
 
       if (!response.ok || !response.body) {
         const payload = await response.json().catch(() => null);
+        if (payload?.code === "TRIAL_EXPIRED") {
+          setPaywalled(true);
+        }
         throw new Error(payload?.error ?? `Request failed (${response.status}).`);
       }
 
@@ -282,6 +296,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
 
           if (parsed.type === "session" && parsed.sessionId) {
             setActiveId(parsed.sessionId);
+            if (parsed.model) setActiveModelLabel(parsed.model);
           } else if (parsed.type === "delta" && parsed.text) {
             const text = parsed.text;
             setMessages((current) => {
@@ -325,7 +340,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
       setIsStreaming(false);
       abortRef.current = null;
     }
-  }, [activeId, input, isStreaming, messages, refreshSessions]);
+  }, [activeId, input, isStreaming, messages, refreshSessions, modelId]);
 
   const stop = () => {
     abortRef.current?.abort();
@@ -355,7 +370,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
                 </h1>
                 <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <span className="inline-block size-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_2px_rgba(52,211,153,0.5)]" />
-                  Online
+                  {activeModelLabel ?? "Online"}
                 </p>
               </div>
             </div>
@@ -384,6 +399,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
               <AccountMenu
                 name={user.name}
                 email={user.email}
+                planLabel={planLabel}
                 open={settingsOpen}
                 onOpenChange={setSettingsOpen}
               />
@@ -525,23 +541,48 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
               </p>
             ) : null}
 
-            <div className="flex items-end gap-2">
-              <Textarea
-                ref={textareaRef}
-                value={input}
-                onChange={(event) => setInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey) {
-                    event.preventDefault();
-                    void send();
-                  }
-                }}
-                placeholder={`Message ${name}…`}
-                aria-label="Message"
-                rows={1}
-                className="max-h-40 min-h-12 resize-none rounded-xl text-base focus-visible:border-brand/60 focus-visible:ring-brand/25"
-                disabled={isStreaming}
-              />
+            {paywalled ? (
+              <div className="rounded-xl border border-brand/30 bg-brand/[0.06] p-4 text-center">
+                <p className="text-sm font-medium text-foreground">
+                  Your free trial has ended
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Subscribe to keep unlimited chat, code and image generation.
+                </p>
+                <Link
+                  href="/billing"
+                  className="brand-btn mt-3 inline-flex min-h-10 items-center justify-center rounded-lg px-5 text-sm font-semibold"
+                >
+                  View plans
+                </Link>
+              </div>
+            ) : null}
+            <div className={`flex items-end gap-2${paywalled ? " hidden" : ""}`}>
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <div className="flex items-center gap-2">
+                  <ModelPicker
+                    value={modelId}
+                    onChange={setModelId}
+                    disabled={isStreaming}
+                  />
+                </div>
+                <Textarea
+                  ref={textareaRef}
+                  value={input}
+                  onChange={(event) => setInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      void send();
+                    }
+                  }}
+                  placeholder={`Message ${name}…`}
+                  aria-label="Message"
+                  rows={1}
+                  className="max-h-40 min-h-12 resize-none rounded-xl text-base focus-visible:border-brand/60 focus-visible:ring-brand/25"
+                  disabled={isStreaming}
+                />
+              </div>
               {isStreaming ? (
                 <Button
                   variant="outline"

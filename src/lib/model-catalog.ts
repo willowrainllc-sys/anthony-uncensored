@@ -1,0 +1,184 @@
+/**
+ * The catalogue of models the chat can use. This module is pure data plus
+ * helpers, so the client picker and the server routes share one source of
+ * truth. Availability is *not* stored here: the server resolves it per request
+ * from the environment so the UI never offers a model that would fail.
+ */
+
+export type ModelModality = "chat" | "image" | "video";
+
+/** Where a model actually runs. */
+export type ModelProvider = "ideavo" | "huggingface" | "free" | "local";
+
+export type ModelStatus = "ready" | "needs-key" | "local";
+
+export interface ModelDefinition {
+  id: string;
+  label: string;
+  modality: ModelModality;
+  provider: ModelProvider;
+  blurb: string;
+  /** Context/tag shown as a small badge, e.g. "abliterated". */
+  tag?: string;
+}
+
+export interface ModelOption extends ModelDefinition {
+  status: ModelStatus;
+  /** True when this entry is the "Auto" router. */
+  auto?: boolean;
+}
+
+export const AUTO_ID = "auto";
+
+/**
+ * Auto is not a model, it is a router: the server inspects the last message and
+ * picks the best ready model for the job (code/chat vs. image vs. video).
+ */
+export const AUTO_MODEL: ModelOption = {
+  id: AUTO_ID,
+  label: "Auto",
+  modality: "chat",
+  provider: "local",
+  blurb: "Picks the best available model for each message.",
+  status: "ready",
+  auto: true,
+};
+
+export const MODEL_CATALOG: readonly ModelDefinition[] = [
+  // --- Chat -------------------------------------------------------------
+  {
+    id: "free/public-chat",
+    label: "Free public chat",
+    modality: "chat",
+    provider: "free",
+    blurb: "No API key needed. Shared public fallback — may queue at busy times.",
+    tag: "free",
+  },
+  {
+    id: "deepseek/deepseek-v4.1-flash-1017",
+    label: "DeepSeek V4.1 Flash",
+    modality: "chat",
+    provider: "ideavo",
+    blurb: "Fast, unfiltered general chat and code. Included.",
+    tag: "uncensored",
+  },
+  {
+    id: "NousResearch/Hermes-4-405B",
+    label: "Hermes 4 · 405B",
+    modality: "chat",
+    provider: "huggingface",
+    blurb: "Large open model with a neutral, low-refusal style.",
+    tag: "hosted",
+  },
+  {
+    id: "Qwen/Qwen3-235B-A22B-Instruct-2507",
+    label: "Qwen3 · 235B",
+    modality: "chat",
+    provider: "huggingface",
+    blurb: "Strong multilingual reasoning and long-form writing.",
+    tag: "hosted",
+  },
+  {
+    id: "huihui-ai/DeepSeek-R1-Distill-Qwen-32B-abliterated",
+    label: "DeepSeek R1 32B",
+    modality: "chat",
+    provider: "local",
+    blurb: "Abliterated reasoning model. Runs locally via llama.cpp / Ollama.",
+    tag: "abliterated",
+  },
+  {
+    id: "huihui-ai/Qwen2.5-32B-Instruct-abliterated",
+    label: "Qwen2.5 32B",
+    modality: "chat",
+    provider: "local",
+    blurb: "Abliterated general model. Runs locally via llama.cpp / Ollama.",
+    tag: "abliterated",
+  },
+  {
+    id: "mlabonne/Meta-Llama-3.1-8B-Instruct-abliterated",
+    label: "Llama 3.1 8B",
+    modality: "chat",
+    provider: "local",
+    blurb: "Small abliterated model for fast local chat.",
+    tag: "abliterated",
+  },
+  {
+    id: "cognitivecomputations/Dolphin3.0-Llama3.1-8B",
+    label: "Dolphin 3.0 8B",
+    modality: "chat",
+    provider: "local",
+    blurb: "Uncensored assistant tuned for compliance. Runs locally.",
+    tag: "uncensored",
+  },
+
+  // --- Image ------------------------------------------------------------
+  {
+    id: "black-forest-labs/FLUX.1-schnell",
+    label: "FLUX.1 schnell",
+    modality: "image",
+    provider: "huggingface",
+    blurb: "Fast, high-quality image generation.",
+    tag: "image",
+  },
+  {
+    id: "stabilityai/stable-diffusion-xl-base-1.0",
+    label: "Stable Diffusion XL",
+    modality: "image",
+    provider: "huggingface",
+    blurb: "Versatile SDXL base model.",
+    tag: "image",
+  },
+  {
+    id: "black-forest-labs/FLUX.1-dev",
+    label: "FLUX.1 dev",
+    modality: "image",
+    provider: "huggingface",
+    blurb: "Higher-fidelity FLUX variant, slower.",
+    tag: "image",
+  },
+
+  // --- Video ------------------------------------------------------------
+  {
+    id: "Wan-AI/Wan2.2-T2V-A14B",
+    label: "Wan 2.2 T2V",
+    modality: "video",
+    provider: "local",
+    blurb: "Open text-to-video model. Runs locally in ComfyUI.",
+    tag: "video",
+  },
+  {
+    id: "tencent/HunyuanVideo",
+    label: "HunyuanVideo",
+    modality: "video",
+    provider: "local",
+    blurb: "Open text-to-video model. Runs locally in ComfyUI.",
+    tag: "video",
+  },
+  {
+    id: "Lightricks/LTX-Video",
+    label: "LTX-Video",
+    modality: "video",
+    provider: "local",
+    blurb: "Fast open text-to-video model. Runs locally in ComfyUI.",
+    tag: "video",
+  },
+] as const;
+
+/** Only the chat models, in display order. */
+export function chatModels(): ModelDefinition[] {
+  return MODEL_CATALOG.filter((m) => m.modality === "chat");
+}
+
+export function imageModels(): ModelDefinition[] {
+  return MODEL_CATALOG.filter((m) => m.modality === "image");
+}
+
+export function findModel(id: string): ModelDefinition | null {
+  return MODEL_CATALOG.find((m) => m.id === id) ?? null;
+}
+
+export const MODALITY_LABEL: Record<ModelModality, string> = {
+  chat: "Chat",
+  image: "Images",
+  video: "Video",
+};

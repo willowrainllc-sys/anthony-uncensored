@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut, User as UserIcon } from "lucide-react";
+import Link from "next/link";
+import { CreditCard, LogOut, User as UserIcon } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
@@ -18,11 +19,13 @@ import {
 export function AccountMenu({
   name,
   email,
+  planLabel,
   open,
   onOpenChange,
 }: {
   name: string;
   email: string;
+  planLabel?: string | null;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -61,7 +64,23 @@ export function AccountMenu({
         <DropdownMenuLabel className="font-normal">
           <p className="truncate text-sm font-medium">{name}</p>
           <p className="truncate text-xs text-muted-foreground">{email}</p>
+          {planLabel ? (
+            <p className="mt-1 text-xs font-medium text-brand">{planLabel}</p>
+          ) : null}
         </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/account">
+            <UserIcon className="size-4" />
+            Account
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/billing">
+            <CreditCard className="size-4" />
+            Plan &amp; billing
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={pending} onClick={() => void signOut()}>
           <LogOut className="size-4" />
