@@ -30,6 +30,7 @@ import { resolveChatTarget, ModelUnavailableError } from "@/lib/llm";
 import { executeTool, routeToolIntent } from "@/lib/connector-tools";
 import { selectedProviderTarget } from "@/lib/provider-server";
 import { callMcpTool, listMcpTools } from "@/lib/mcp-server";
+import { createApproval } from "@/lib/notifications-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -347,8 +348,16 @@ export async function POST(request: NextRequest) {
           catch { throw new Error("Arguments must be JSON, e.g. /mcp context7 resolve-library-id {\"libraryName\":\"react\"}"); }
         }
         const outcome = await callMcpTool(serverId, toolName, args, approved);
+        if (outcome.needsApproval) {
+          createApproval(session.ownerKey, {
+            action: `${serverId}/${toolName}`,
+            target: `MCP server ${serverId} · write action`,
+            args,
+            executor: { type: "mcp-tool", server: serverId, tool: toolName },
+          });
+        }
         text = outcome.needsApproval
-          ? `Approval needed: **${serverId}/${toolName}** is a write action.\n\nArguments: \`${JSON.stringify(args)}\`\n\nReply with \`/mcp ${serverId} ${toolName} ${JSON.stringify(args)} approve\` to run it.`
+          ? `Approval needed: **${serverId}/${toolName}** is a write action. An approval card just popped up — tap **Allow** to run exactly this, or **Deny** and nothing runs.\n\nArguments: \`${JSON.stringify(args)}\``
           : outcome.ok
             ? `**${serverId}/${toolName}** result:\n\n\`\`\`json\n${JSON.stringify(outcome.result, null, 2).slice(0, 6000)}\n\`\`\``
             : `**${serverId}/${toolName}** could not run: ${outcome.error}`;
@@ -370,8 +379,16 @@ export async function POST(request: NextRequest) {
     const approved = /\bapprove\b/i.test(lastUserMessage.content) &&
       lastUserMessage.content.trim().toLowerCase().startsWith("/tool");
     const outcome = await executeTool(toolIntent.tool.id, toolIntent.args, { approved });
+    if (outcome.needsApproval) {
+      createApproval(session.ownerKey, {
+        action: toolIntent.tool.name || toolIntent.tool.id,
+        target: `${toolIntent.tool.connectorId} · ${toolIntent.tool.id} · write action`,
+        args: toolIntent.args,
+        executor: { type: "connector-tool", tool: toolIntent.tool.id },
+      });
+    }
     const text = outcome.needsApproval
-      ? `Approval needed: **${toolIntent.tool.id}** is a write action.\n\nArguments: \`${JSON.stringify(toolIntent.args)}\`\n\nReply with \`/tool ${toolIntent.tool.id} ${JSON.stringify(toolIntent.args)} approve\` to run it, or approve it on the Connectors page.`
+      ? `Approval needed: **${toolIntent.tool.id}** is a write action. An approval card just popped up — tap **Allow** to run exactly this, or **Deny** and nothing runs.\n\nArguments: \`${JSON.stringify(toolIntent.args)}\``
       : outcome.ok
         ? `**${toolIntent.tool.id}** result:\n\n\`\`\`json\n${JSON.stringify(outcome.result, null, 2).slice(0, 6000)}\n\`\`\``
         : `**${toolIntent.tool.id}** could not run: ${outcome.error}`;

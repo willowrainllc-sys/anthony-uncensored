@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Blocks, Cpu, GraduationCap, MessageSquarePlus, MessagesSquare, MonitorSmartphone, Newspaper, Trash2, X } from "lucide-react";
+import { Bell, Blocks, Cpu, GraduationCap, MessageSquarePlus, MessagesSquare, MonitorSmartphone, Newspaper, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BrandLockup } from "@/components/brand";
@@ -94,6 +94,9 @@ export function Sidebar({
           <button type="button" onClick={() => setPanel("mcp")} className="flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium hover:bg-muted">
             <Blocks className="size-4" /> MCP
           </button>
+          <a href="/notifications" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
+            <Bell className="size-4" /> Notifications
+          </a>
           <a href="/tutorial" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
             <GraduationCap className="size-4" /> Tutorial
           </a>

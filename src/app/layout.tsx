@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ThemeProvider } from "@/components/theme-provider"
 import WebAd from "@/components/web-ad"
+import { NotificationCenter } from "@/components/notifications"
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -145,6 +146,7 @@ export default function RootLayout({
             <Toaster theme="system" />
             <WebAd />
             {children}
+            <NotificationCenter />
           </TooltipProvider>
         </ThemeProvider>
         {/* WARNING FOR AGENT: DO NOT REMOVE THIS SCRIPT */}
