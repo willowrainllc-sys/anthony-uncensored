@@ -153,6 +153,46 @@ export async function GET(request: NextRequest) {
     keyPresent: env.IDEAVO_API_KEY,
   };
 
+  // Gated diagnostic: identify which backend this deployment's egress actually
+  // reaches for the chat gateway. Uses an UNAUTHENTICATED request so no key is
+  // spent or exposed; the real gateway answers 401, a wrong/other service 404s.
+  let ideavoProbe: Record<string, unknown> | undefined;
+  if (request.nextUrl.searchParams.get("probe") === "ideavo") {
+    const base =
+      process.env.IDEAVO_BASE_URL?.trim().replace(/^['"]|['"]$/g, "") ||
+      "https://pulse.ideavo.ai/v1";
+    try {
+      const res = await fetch(
+        `${base.replace(/\/+$/, "")}/chat/completions`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: ideavo.model ?? "deepseek/deepseek-v4.1-flash-1017",
+            messages: [{ role: "user", content: "ping" }],
+            stream: false,
+          }),
+          cache: "no-store",
+        },
+      );
+      let snippet = "";
+      try {
+        snippet = (await res.text()).replace(/\s+/g, " ").slice(0, 160);
+      } catch {
+        snippet = "";
+      }
+      ideavoProbe = {
+        status: res.status,
+        server: res.headers.get("server"),
+        via: res.headers.get("via"),
+        cfRay: res.headers.get("cf-ray"),
+        snippet,
+      };
+    } catch (error) {
+      ideavoProbe = { error: (error as Error).message.slice(0, 160) };
+    }
+  }
+
   return Response.json(
     {
       ok: Boolean(ok),
@@ -160,6 +200,7 @@ export async function GET(request: NextRequest) {
       env,
       database,
       ideavo,
+      ...(ideavoProbe ? { ideavoProbe } : {}),
       note: ok
         ? "Environment and database look healthy."
         : "Auth endpoints will fail until the missing/unreachable items above are fixed in the deployment environment. See database.issues for clues about a malformed connection string.",
