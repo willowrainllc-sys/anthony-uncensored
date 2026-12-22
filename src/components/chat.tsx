@@ -21,9 +21,18 @@ import { TerminalPanel } from "@/components/terminal";
 import { BrandLockup, LogoMark } from "@/components/brand";
 import type { ChatStreamEvent, SessionSummary } from "@/lib/chat";
 
+interface MediaAttachment {
+  kind: "image" | "video";
+  status: "pending" | "ready" | "failed";
+  prompt?: string;
+  src?: string;
+  model?: string;
+}
+
 interface Message {
   role: "user" | "assistant";
   content: string;
+  media?: MediaAttachment[];
 }
 
 interface ChatProps {
@@ -60,6 +69,43 @@ function renderInline(text: string) {
     }
     return <span key={index}>{part}</span>;
   });
+}
+
+function MediaBody({ media }: { media: MediaAttachment }) {
+  if (media.status === "pending") {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-brand/25 bg-brand/5 px-3 py-2.5 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin text-brand" />
+        Creating your {media.kind}…
+      </div>
+    );
+  }
+  if (media.status === "failed" || !media.src) return null;
+  if (media.kind === "image") {
+    return (
+      <figure className="space-y-1.5">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={media.src}
+          alt={media.prompt?.slice(0, 120) ?? "Generated image"}
+          className="w-full rounded-xl border border-white/10 bg-muted/40"
+        />
+        <figcaption className="text-xs text-muted-foreground">
+          {media.prompt}
+          {media.model ? ` · ${media.model}` : ""}
+        </figcaption>
+      </figure>
+    );
+  }
+  return (
+    <video
+      src={media.src}
+      controls
+      loop
+      playsInline
+      className="w-full rounded-xl border border-white/10"
+    />
+  );
 }
 
 function MessageBody({ content }: { content: string }) {
@@ -240,6 +286,16 @@ export function Chat({ name, tagline, user }: ChatProps) {
               }
               return next;
             });
+          } else if (parsed.type === "media" && parsed.media) {
+            const media = parsed.media;
+            setMessages((current) => {
+              const next = [...current];
+              const last = next[next.length - 1];
+              if (last?.role === "assistant") {
+                next[next.length - 1] = { ...last, media: [media] };
+              }
+              return next;
+            });
           } else if (parsed.type === "error") {
             throw new Error(parsed.message ?? "The model returned an error.");
           }
@@ -394,9 +450,12 @@ export function Chat({ name, tagline, user }: ChatProps) {
                         : "px-1 py-1 break-words"
                     }
                   >
+                    {message.media?.map((media, mediaIndex) => (
+                      <MediaBody key={mediaIndex} media={media} />
+                    ))}
                     {message.content ? (
                       <MessageBody content={message.content} />
-                    ) : (
+                    ) : message.media?.length ? null : (
                       <p className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="size-4 animate-spin" />
                         Thinking…
