@@ -539,6 +539,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
                 <div className="flex items-center gap-2">
                   {freeRemaining !== null ? <span className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground">{freeRemaining}/10 chats · {freeImages ?? 15}/15 images today</span> : null}
                   <a href="/connectors" className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">Connectors</a>
+                  <a href="/remote" className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">Remote</a>
                   <ModelPicker
                     value={modelId}
                     onChange={setModelId}

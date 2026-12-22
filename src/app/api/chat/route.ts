@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { resolveSession } from "@/lib/session";
+import { personaConfigured, ageVerified } from "@/lib/persona";
 import { getBillingStatus } from "@/lib/billing";
 import { quotaCookieValue, readQuota } from "@/lib/free-quota";
 import { getChatStore } from "@/lib/chat-store";
@@ -116,9 +117,8 @@ function streamMedia({
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     },
-  }));
+  });
 }
-
 
 /** Reads at most 240 chars of an upstream error body for diagnostics. Never
  * contains credentials — provider error strings only. */
@@ -217,6 +217,9 @@ function streamTextAnswer(
 
 export async function POST(request: NextRequest) {
   const session = await resolveSession(request.headers);
+  if (session && personaConfigured() && !(await ageVerified())) {
+    return Response.json({ error: "Age verification required (18+).", code: "AGE_VERIFY_REQUIRED", verifyUrl: "/verify" }, { status: 403 });
+  }
   if (!session) {
     return Response.json({ error: "Sign in to chat." }, { status: 401 });
   }
