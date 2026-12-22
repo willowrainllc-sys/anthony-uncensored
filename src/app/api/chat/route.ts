@@ -61,17 +61,6 @@ function streamMedia({
         return;
       }
 
-      if (!hasToken) {
-        send({
-          type: "delta",
-          text: "Image generation is built in but needs a free Hugging Face token before it can run. Add HUGGINGFACE_API_KEY to the deployment environment, then describe an image to create one.",
-        });
-        send({ type: "media", media: { kind, status: "failed", prompt } });
-        send({ type: "done" });
-        controller.close();
-        return;
-      }
-
       try {
         const image = await generateImage(prompt);
         const stored = await persistMedia(image.dataUrl, "images").catch(() => ({
@@ -119,21 +108,56 @@ function streamMedia({
   });
 }
 
+
+async function fetchFreeAnswer(messages: ChatMessage[]): Promise<string> {
+  const transcript = messages
+    .slice(-12)
+    .map((m) => `${m.role}: ${m.content}`)
+    .join("\n")
+    .slice(-6000);
+  const url =
+    "https://text.pollinations.ai/" +
+    encodeURIComponent(transcript) +
+    "?model=openai-fast&system=" +
+    encodeURIComponent(getSystemConfig().prompt.slice(0, 1000));
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) throw new Error(`Free model returned ${response.status}`);
+  const text = (await response.text()).trim();
+  if (!text) throw new Error("Free model returned no text");
+  return text;
+}
+
+function streamTextAnswer(
+  answer: string,
+  sessionId: string,
+  append: (message: ChatMessage) => Promise<void>,
+) {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      controller.enqueue(encoder.encode(sse({ type: "session", sessionId })));
+      controller.enqueue(encoder.encode(sse({ type: "delta", text: answer })));
+      await append({ role: "assistant", content: answer }).catch(() => {});
+      controller.enqueue(encoder.encode(sse({ type: "done" })));
+      controller.close();
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}
+
 export async function POST(request: NextRequest) {
   const session = await resolveSession(request.headers);
   if (!session) {
     return Response.json({ error: "Sign in to chat." }, { status: 401 });
   }
   const store = getChatStore(session);
-  if (!API_KEY) {
-    return Response.json(
-      {
-        error:
-          "IDEAVO_API_KEY is not set. Add it to .env and restart the dev server.",
-      },
-      { status: 500 },
-    );
-  }
 
   let body: unknown;
   try {
@@ -204,9 +228,23 @@ export async function POST(request: NextRequest) {
       kind: mediaIntent,
       prompt: extractPrompt(lastUserMessage.content),
       sessionId: persistedSessionId,
-      hasToken: Boolean(getHfToken()),
+      hasToken: true,
       append: (message) => store.append(persistedSessionId, message),
     });
+  }
+
+  if (!API_KEY) {
+    try {
+      const answer = await fetchFreeAnswer(messages);
+      return streamTextAnswer(answer, persistedSessionId, (message) =>
+        store.append(persistedSessionId, message),
+      );
+    } catch {
+      return Response.json(
+        { error: "Could not reach the model provider. Try again." },
+        { status: 502 },
+      );
+    }
   }
 
   let upstream: Response;
@@ -236,15 +274,17 @@ export async function POST(request: NextRequest) {
   }
 
   if (!upstream.ok || !upstream.body) {
-    const detail = await upstream.text().catch(() => "");
-    return Response.json(
-      {
-        error:
-          detail.slice(0, 300) ||
-          `The model provider returned ${upstream.status}. Try again.`,
-      },
-      { status: upstream.status === 401 ? 500 : 502 },
-    );
+    try {
+      const answer = await fetchFreeAnswer(messages);
+      return streamTextAnswer(answer, persistedSessionId, (message) =>
+        store.append(persistedSessionId, message),
+      );
+    } catch {
+      return Response.json(
+        { error: "Could not reach the model provider. Try again." },
+        { status: 502 },
+      );
+    }
   }
 
   const encoder = new TextEncoder();

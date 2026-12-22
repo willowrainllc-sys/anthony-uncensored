@@ -104,41 +104,55 @@ async function tryInferenceApi(
   return toDataUrl(await response.arrayBuffer(), contentType);
 }
 
+async function generateFreeImage(
+  prompt: string,
+  size: number,
+): Promise<GeneratedImage> {
+  const dim = Math.min(size, 768);
+  const url =
+    "https://image.pollinations.ai/prompt/" +
+    encodeURIComponent(prompt) +
+    `?width=${dim}&height=${dim}&nologo=true&seed=${Date.now() % 100000}`;
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) throw new Error(`Free image model returned ${response.status}`);
+  const contentType = response.headers.get("content-type");
+  if (!contentType?.startsWith("image/")) {
+    throw new Error("Free image model returned no image");
+  }
+  return {
+    dataUrl: toDataUrl(await response.arrayBuffer(), contentType),
+    model: "sana (free public)",
+    width: dim,
+    height: dim,
+  };
+}
+
 export async function generateImage(
   prompt: string,
   size = 1024,
 ): Promise<GeneratedImage> {
   const token = getHfToken();
-  if (!token) {
-    throw new Error(
-      "Image generation needs a Hugging Face token. Add HUGGINGFACE_API_KEY to .env and restart the server.",
-    );
-  }
-
   const cleanPrompt = prompt.slice(0, 1500);
-  const errors: string[] = [];
 
-  for (const model of IMAGE_MODELS) {
-    for (const attempt of [tryRouter, tryInferenceApi]) {
-      try {
-        const dataUrl = await attempt(model, cleanPrompt, size, token);
-        return { dataUrl, model, width: size, height: size };
-      } catch (error) {
-        errors.push(`${model}: ${(error as Error).message}`);
+  if (token) {
+    for (const model of IMAGE_MODELS) {
+      for (const attempt of [tryRouter, tryInferenceApi]) {
+        try {
+          const dataUrl = await attempt(model, cleanPrompt, size, token);
+          return { dataUrl, model, width: size, height: size };
+        } catch {
+          // fall through to the free public model
+        }
       }
     }
   }
 
-  throw new Error(
-    errors.length > 0
-      ? `No image model could run. ${errors[0]}`
-      : "No image model is configured.",
-  );
+  return generateFreeImage(cleanPrompt, size);
 }
 
 export function getMediaConfig() {
   return {
-    imageReady: Boolean(getHfToken()),
+    imageReady: true,
     imageModels: IMAGE_MODELS,
     videoReady: false,
   };
