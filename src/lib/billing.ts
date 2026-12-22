@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "./db";
+import { isDatabaseConfigured } from "./db-url";
 import { purchases, type Purchase } from "./billing-schema";
 import type { AppSession } from "./session";
 
@@ -45,6 +46,8 @@ export interface BillingStatus {
   reason: AccessReason;
   trialEndsAt: Date | null;
   subscription: Purchase | null;
+  /** True when the subscription store could not be reached. */
+  degraded?: boolean;
 }
 
 function trialEndFrom(createdAt: Date | string | undefined | null) {
@@ -52,6 +55,21 @@ function trialEndFrom(createdAt: Date | string | undefined | null) {
   const start = createdAt instanceof Date ? createdAt : new Date(createdAt);
   if (Number.isNaN(start.getTime())) return null;
   return new Date(start.getTime() + TRIAL_DAYS * DAY_MS);
+}
+
+/**
+ * Open the gates briefly while the purchases table can't be reached. Locking
+ * every signed-in user out because the billing store is down is worse than
+ * honouring the free trial until the database recovers.
+ */
+function degradedStatus(session: AppSession): BillingStatus {
+  return {
+    hasAccess: true,
+    reason: "trial",
+    trialEndsAt: trialEndFrom(session.user.createdAt),
+    subscription: null,
+    degraded: true,
+  };
 }
 
 /**
@@ -70,18 +88,29 @@ export async function getBillingStatus(
     };
   }
 
-  const rows = await db
-    .select()
-    .from(purchases)
-    .where(
-      and(
-        eq(purchases.userId, session.ownerKey),
-        eq(purchases.type, "subscription"),
-        inArray(purchases.status, [...ACTIVE_SUBSCRIPTION_STATUSES]),
-      ),
-    )
-    .orderBy(desc(purchases.createdAt))
-    .limit(1);
+  if (!isDatabaseConfigured()) return degradedStatus(session);
+
+  let rows: Purchase[];
+  try {
+    rows = await db
+      .select()
+      .from(purchases)
+      .where(
+        and(
+          eq(purchases.userId, session.ownerKey),
+          eq(purchases.type, "subscription"),
+          inArray(purchases.status, [...ACTIVE_SUBSCRIPTION_STATUSES]),
+        ),
+      )
+      .orderBy(desc(purchases.createdAt))
+      .limit(1);
+  } catch (error) {
+    console.error(
+      "[billing] could not read subscription status:",
+      (error as Error).message,
+    );
+    return degradedStatus(session);
+  }
 
   const active = rows[0] ?? null;
   if (active) {
@@ -117,9 +146,18 @@ export async function getBillingStatus(
 
 /** Payment history for the plan page, newest first. */
 export async function listPurchases(ownerKey: string) {
-  return db
-    .select()
-    .from(purchases)
-    .where(eq(purchases.userId, ownerKey))
-    .orderBy(desc(purchases.createdAt));
+  if (!isDatabaseConfigured()) return [];
+  try {
+    return await db
+      .select()
+      .from(purchases)
+      .where(eq(purchases.userId, ownerKey))
+      .orderBy(desc(purchases.createdAt));
+  } catch (error) {
+    console.error(
+      "[billing] could not read payment history:",
+      (error as Error).message,
+    );
+    return [];
+  }
 }

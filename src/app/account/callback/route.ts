@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { getRequestOrigin, safeNextPath } from "@/lib/site";
 import {
   clearPkceCookies,
   exchangeCodeForSession,
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const origin = request.nextUrl.origin;
+  const origin = getRequestOrigin(request);
   const params = request.nextUrl.searchParams;
   const code = params.get("code");
   const errorDescription =
@@ -26,7 +27,8 @@ export async function GET(request: NextRequest) {
     return Response.redirect(`${origin}/auth/sign-in?error=missing_code`, 303);
   }
 
-  const { verifier, next } = await readPkce();
+  const { verifier, next: rawNext } = await readPkce();
+  const next = safeNextPath(rawNext);
   if (!verifier) {
     return Response.redirect(`${origin}/auth/sign-in?error=expired`, 303);
   }

@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { getRequestOrigin, safeNextPath } from "@/lib/site";
 import {
   buildGoogleAuthorizeUrl,
   createPkcePair,
@@ -10,9 +11,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const origin = request.nextUrl.origin;
-  const nextParam = request.nextUrl.searchParams.get("next") ?? "/";
-  const next = nextParam.startsWith("/") ? nextParam : "/";
+  const origin = getRequestOrigin(request);
+  const next = safeNextPath(request.nextUrl.searchParams.get("next"));
 
   if (!isSupabaseAuthConfigured()) {
     return Response.redirect(`${origin}/auth/sign-in?error=supabase`, 303);

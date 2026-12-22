@@ -23,6 +23,41 @@ export function getSiteOrigin() {
   }
 }
 
+const HOST_RE = /^[a-z0-9.-]+(?::\d+)?$/i;
+
+/**
+ * Origin of the incoming request, preferring the proxy's forwarded headers so
+ * requests arriving through the sandbox preview proxy still redirect back to
+ * the public host instead of an internal localhost address.
+ */
+export function getRequestOrigin(request: Request): string {
+  const headers = request.headers;
+  const forwardedHost = headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = forwardedHost || headers.get("host")?.trim() || "";
+  const forwardedProto = headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim();
+  const proto =
+    forwardedProto === "http" || forwardedProto === "https"
+      ? forwardedProto
+      : new URL(request.url).protocol.replace(":", "");
+  if (host && HOST_RE.test(host)) return `${proto}://${host}`;
+  try {
+    return new URL(request.url).origin;
+  } catch {
+    return DEFAULT_SITE_URL;
+  }
+}
+
+/** Only allow same-site relative paths as post-login destinations. */
+export function safeNextPath(value: string | null | undefined): string {
+  if (!value) return "/";
+  if (!value.startsWith("/") || value.startsWith("//")) return "/";
+  if (value.includes("\\") || /[\u0000-\u001f]/.test(value)) return "/";
+  return value;
+}
+
 /**
  * The address a provider must redirect back to after OAuth. Better Auth serves
  * every provider's callback at `/api/auth/callback/<provider>`.

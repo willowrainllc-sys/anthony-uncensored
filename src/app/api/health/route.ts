@@ -1,4 +1,9 @@
 import { NextRequest } from "next/server";
+import {
+  getDatabaseUrl,
+  getDatabaseUrlSource,
+  isDatabaseConfigured,
+} from "@/lib/db-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,8 +40,18 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const databaseUrl = getDatabaseUrl();
+  const databaseSource = getDatabaseUrlSource();
+
   const env = {
     DATABASE_URL: Boolean(process.env.DATABASE_URL?.trim()),
+    POSTGRES_URL: Boolean(process.env.POSTGRES_URL?.trim()),
+    POSTGRES_PRISMA_URL: Boolean(process.env.POSTGRES_PRISMA_URL?.trim()),
+    POSTGRES_URL_NON_POOLING: Boolean(
+      process.env.POSTGRES_URL_NON_POOLING?.trim(),
+    ),
+    NEON_DATABASE_URL: Boolean(process.env.NEON_DATABASE_URL?.trim()),
+    PG_URL: Boolean(process.env.PG_URL?.trim()),
     BETTER_AUTH_SECRET: Boolean(process.env.BETTER_AUTH_SECRET?.trim()),
     BETTER_AUTH_URL: Boolean(process.env.BETTER_AUTH_URL?.trim()),
     NEXT_PUBLIC_SITE_URL: Boolean(process.env.NEXT_PUBLIC_SITE_URL?.trim()),
@@ -54,24 +69,40 @@ export async function GET(request: NextRequest) {
     SVIX_APP_ID: Boolean(process.env.SVIX_APP_ID?.trim()),
     SVIX_BASE_URL: Boolean(process.env.SVIX_BASE_URL?.trim()),
     HUGGINGFACE_API_KEY: Boolean(process.env.HUGGINGFACE_API_KEY?.trim()),
+    GOOGLE_CLIENT_ID: Boolean(process.env.GOOGLE_CLIENT_ID?.trim()),
+    GOOGLE_CLIENT_SECRET: Boolean(process.env.GOOGLE_CLIENT_SECRET?.trim()),
+    GITHUB_CLIENT_ID: Boolean(process.env.GITHUB_CLIENT_ID?.trim()),
+    GITHUB_CLIENT_SECRET: Boolean(process.env.GITHUB_CLIENT_SECRET?.trim()),
+    DISCORD_CLIENT_ID: Boolean(process.env.DISCORD_CLIENT_ID?.trim()),
+    DISCORD_CLIENT_SECRET: Boolean(process.env.DISCORD_CLIENT_SECRET?.trim()),
+    RESEND_API_KEY: Boolean(process.env.RESEND_API_KEY?.trim()),
+    EMAIL_FROM: Boolean(process.env.EMAIL_FROM?.trim()),
   };
 
   let database: {
     reachable: boolean;
+    configured: boolean;
+    source: string | null;
     host: string | null;
     error?: string;
   } = {
     reachable: false,
-    host: hostOf(process.env.DATABASE_URL),
+    configured: isDatabaseConfigured(),
+    source: databaseSource,
+    host: hostOf(databaseUrl),
   };
 
-  if (env.DATABASE_URL) {
+  if (databaseUrl) {
     try {
       // Imported lazily so a missing env var can't crash this route's import.
       const { Pool } = await import("pg");
+      const needsSsl =
+        !/localhost|127\.0\.0\.1|::1/i.test(database.host ?? "") &&
+        !/[?&]sslmode=/i.test(databaseUrl);
       const pool = new Pool({
-        connectionString: process.env.DATABASE_URL,
+        connectionString: databaseUrl,
         connectionTimeoutMillis: 8000,
+        ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
       });
       try {
         await pool.query("select 1");
@@ -97,7 +128,7 @@ export async function GET(request: NextRequest) {
 
   const ok =
     database.reachable &&
-    env.DATABASE_URL &&
+    isDatabaseConfigured() &&
     env.BETTER_AUTH_SECRET &&
     env.BETTER_AUTH_URL;
 

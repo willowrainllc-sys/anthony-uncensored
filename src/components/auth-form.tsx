@@ -154,6 +154,21 @@ export function AuthForm({
   const [splash, setSplash] = useState(mode === "sign-in");
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const rawError = params.get("error");
+    if (!rawError) return;
+    const known: Record<string, string> = {
+      supabase:
+        "Google sign-in is not configured on this deployment yet. Use email and password instead.",
+      missing_code: "Google did not return a sign-in code. Please try again.",
+      expired: "That sign-in attempt expired. Please try again.",
+      exchange_failed:
+        "Google sign-in could not be completed. Please try again or use email and password.",
+    };
+    setError(known[rawError] ?? rawError.replace(/_/g, " "));
+  }, []);
+
+  useEffect(() => {
     if (mode !== "sign-in") {
       setSplash(false);
       return;
@@ -241,12 +256,26 @@ export function AuthForm({
 
     try {
       if (mode === "sign-up") {
-        const { error: signUpError } = await authClient.signUp.email({
+        const signUpResult = await authClient.signUp.email({
           name: name.trim() || email.split("@")[0],
           email,
           password,
         });
-        if (signUpError) throw new Error(signUpError.message ?? "Could not sign up.");
+        if (signUpResult.error) {
+          throw new Error(signUpResult.error.message ?? "Could not sign up.");
+        }
+        const signUpData = signUpResult.data as unknown as
+          | { requiresEmailConfirmation?: boolean; message?: string }
+          | null;
+        if (signUpData?.requiresEmailConfirmation) {
+          const message =
+            signUpData.message ??
+            "Account created. Check your email for the confirmation link, then sign in.";
+          setNotice(message);
+          toast.success(message);
+          setPending(false);
+          return;
+        }
         if (emailConfigured) {
           setNotice(
             "Account created. Check your email for the verification link, then sign in.",

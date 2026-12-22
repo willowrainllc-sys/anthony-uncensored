@@ -62,7 +62,7 @@ export interface SupabaseSession {
   accessToken: string;
 }
 
-function normalizeUser(raw: unknown): SupabaseUser | null {
+export function normalizeUser(raw: unknown): SupabaseUser | null {
   if (typeof raw !== "object" || raw === null) return null;
   const record = raw as Record<string, unknown>;
   const id = typeof record.id === "string" ? record.id : "";
@@ -138,25 +138,30 @@ export async function exchangeCodeForSession(
   const key = getSupabaseAnonKey();
   if (!url || !key) return null;
 
-  const response = await fetch(
-    `${url}/auth/v1/token?grant_type=pkce`,
-    {
-      method: "POST",
-      headers: { apikey: key, "Content-Type": "application/json" },
-      body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
-      cache: "no-store",
-    },
-  );
+  try {
+    const response = await fetch(
+      `${url}/auth/v1/token?grant_type=pkce`,
+      {
+        method: "POST",
+        headers: { apikey: key, "Content-Type": "application/json" },
+        body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
+        cache: "no-store",
+      },
+    );
 
-  if (!response.ok) return null;
-  const data = (await response.json()) as Record<string, unknown>;
-  const tokens = readTokens(data);
-  const user = normalizeUser(data.user);
-  if (!tokens || !user) return null;
-  return { tokens, user };
+    if (!response.ok) return null;
+    const data = (await response.json()) as Record<string, unknown>;
+    const tokens = readTokens(data);
+    const user = normalizeUser(data.user);
+    if (!tokens || !user) return null;
+    return { tokens, user };
+  } catch (error) {
+    console.warn("[supabase] code exchange failed:", (error as Error).message);
+    return null;
+  }
 }
 
-function readTokens(data: Record<string, unknown>): SupabaseTokens | null {
+export function readTokens(data: Record<string, unknown>): SupabaseTokens | null {
   const access = data.access_token;
   const refresh = data.refresh_token;
   const expires = data.expires_in;
@@ -176,21 +181,26 @@ async function refreshSession(
   const key = getSupabaseAnonKey();
   if (!url || !key) return null;
 
-  const response = await fetch(
-    `${url}/auth/v1/token?grant_type=refresh_token`,
-    {
-      method: "POST",
-      headers: { apikey: key, "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh_token: refreshToken }),
-      cache: "no-store",
-    },
-  );
-  if (!response.ok) return null;
-  const data = (await response.json()) as Record<string, unknown>;
-  const tokens = readTokens(data);
-  const user = normalizeUser(data.user);
-  if (!tokens || !user) return null;
-  return { tokens, user };
+  try {
+    const response = await fetch(
+      `${url}/auth/v1/token?grant_type=refresh_token`,
+      {
+        method: "POST",
+        headers: { apikey: key, "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+        cache: "no-store",
+      },
+    );
+    if (!response.ok) return null;
+    const data = (await response.json()) as Record<string, unknown>;
+    const tokens = readTokens(data);
+    const user = normalizeUser(data.user);
+    if (!tokens || !user) return null;
+    return { tokens, user };
+  } catch (error) {
+    console.warn("[supabase] token refresh failed:", (error as Error).message);
+    return null;
+  }
 }
 
 async function fetchUser(accessToken: string): Promise<SupabaseUser | null> {
@@ -198,12 +208,17 @@ async function fetchUser(accessToken: string): Promise<SupabaseUser | null> {
   const key = getSupabaseAnonKey();
   if (!url || !key) return null;
 
-  const response = await fetch(`${url}/auth/v1/user`, {
-    headers: { apikey: key, Authorization: `Bearer ${accessToken}` },
-    cache: "no-store",
-  });
-  if (!response.ok) return null;
-  return normalizeUser(await response.json());
+  try {
+    const response = await fetch(`${url}/auth/v1/user`, {
+      headers: { apikey: key, Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    return normalizeUser(await response.json());
+  } catch (error) {
+    console.warn("[supabase] user lookup failed:", (error as Error).message);
+    return null;
+  }
 }
 
 export async function setSessionCookies(tokens: SupabaseTokens) {
