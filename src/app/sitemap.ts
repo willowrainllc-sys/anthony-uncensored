@@ -1,0 +1,1 @@
+export default function sitemap(){return[{url:'https://anthonyuncensored.com/',changeFrequency:'daily',priority:1},{url:'https://anthonyuncensored.com/account',changeFrequency:'monthly',priority:.5}];}
