@@ -153,19 +153,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [paywalled, setPaywalled] = useState(false);
-  const [freeRemaining, setFreeRemaining] = useState<number | null>(null);
-  const [freeImages, setFreeImages] = useState<number | null>(null);
-  const refreshQuota = useCallback(async () => {
-    try {
-      const r = await fetch("/api/quota", { cache: "no-store", headers: { "x-timezone": Intl.DateTimeFormat().resolvedOptions().timeZone } });
-      if (!r.ok) return;
-      const d = await r.json();
-      setFreeRemaining(d.remaining);
-      setFreeImages(d.imagesRemaining);
-    } catch {}
-  }, []);
-  useEffect(() => { void refreshQuota(); }, [refreshQuota]);
+  const [paywalled, setPaywalled] = useState<"chat" | "image" | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -278,7 +266,14 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
       if (!response.ok || !response.body) {
         const payload = await response.json().catch(() => null);
         if (payload?.code === "FREE_LIMIT" || payload?.code === "TRIAL_EXPIRED") {
-          setPaywalled(true);
+          setPaywalled("chat");
+          setMessages(history);
+          return;
+        }
+        if (payload?.code === "FREE_IMAGE_LIMIT") {
+          setPaywalled("image");
+          setMessages(history);
+          return;
         }
         throw new Error(payload?.error ?? `Request failed (${response.status}).`);
       }
@@ -338,7 +333,6 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
       }
 
       void refreshSessions();
-      void refreshQuota();
     } catch (streamError) {
       if ((streamError as Error).name === "AbortError") {
         setError("Generation stopped.");
@@ -354,11 +348,8 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
     } finally {
       setIsStreaming(false);
       abortRef.current = null;
-      // Quota cookie is set by the chat response; re-read it now that the
-      // response has finished so the counter updates without a reload.
-      void refreshQuota();
     }
-  }, [activeId, input, isStreaming, messages, refreshSessions, refreshQuota, modelId]);
+  }, [activeId, input, isStreaming, messages, refreshSessions, modelId]);
 
   const stop = () => {
     abortRef.current?.abort();
@@ -532,26 +523,9 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
               </p>
             ) : null}
 
-            {paywalled ? (
-              <div className="rounded-xl border border-brand/30 bg-brand/[0.06] p-4 text-center">
-                <p className="text-sm font-medium text-foreground">
-                  You used your 10 free chats today
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Upgrade to Pro ($15/month) for unlimited, or come back after midnight.
-                </p>
-                <Link
-                  href="/billing"
-                  className="brand-btn mt-3 inline-flex min-h-10 items-center justify-center rounded-lg px-5 text-sm font-semibold"
-                >
-                  Upgrade to Pro
-                </Link>
-              </div>
-            ) : null}
-            <div className={`flex items-end gap-2${paywalled ? " hidden" : ""}`}>
+            <div className={`flex items-end gap-2${paywalled === "chat" ? " hidden" : ""}`}>
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div className="flex items-center gap-2">
-                  {freeRemaining !== null ? <span className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground">{freeRemaining}/10 chats · {freeImages ?? 15}/15 images today</span> : null}
                   <a href="/feed" className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">Feed</a>
                   <a href="/connectors" className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">Connectors</a>
                   <a href="/remote" className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">Remote</a>
@@ -670,6 +644,25 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
         onClose={() => setTerminalOpen(false)}
         userEmail={user.email}
       />
+
+      {paywalled ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="upgrade-title">
+          <div className="w-full max-w-sm rounded-2xl border border-brand/30 bg-card p-6 text-center shadow-2xl">
+            <p id="upgrade-title" className="text-lg font-semibold text-foreground">
+              {paywalled === "image" ? "You used your 15 free images today" : "You used your 10 free chats today"}
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Upgrade to Pro for unlimited chats and images — $15/month, no trial. Or come back after midnight.
+            </p>
+            <Link href="/billing" className="brand-btn mt-5 flex min-h-11 w-full items-center justify-center rounded-xl px-5 text-sm font-semibold">
+              Upgrade to Pro — $15/month
+            </Link>
+            <button type="button" onClick={() => setPaywalled(null)} className="mt-2 min-h-11 w-full rounded-xl px-5 text-sm font-medium text-muted-foreground hover:text-foreground">
+              Not now
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <InstallPrompt />
     </div>
