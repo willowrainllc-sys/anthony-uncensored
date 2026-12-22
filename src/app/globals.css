@@ -1,5 +1,12 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 @import "tw-animate-css";
+
+/*
+ * Scan only application source. Tailwind's automatic detection also walks
+ * agent transcripts (.ideavo/project) and build caches (.next), and those
+ * contain corrupted byte sequences that generate invalid CSS utilities.
+ */
+@source "../**/*.{ts,tsx,js,jsx,mdx,html}";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -47,42 +54,59 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* Light theme is the default (:root); the .dark class overrides it. */
 :root {
   --radius: 0.75rem;
-  --background: #05080f;
-  --foreground: #e6f1ff;
-  --card: #0a1322;
-  --card-foreground: #e6f1ff;
-  --popover: #0a1322;
-  --popover-foreground: #e6f1ff;
-  --primary: #2f8fff;
+  --background: #f6f9ff;
+  --foreground: #0a1628;
+  --card: #ffffff;
+  --card-foreground: #0a1628;
+  --popover: #ffffff;
+  --popover-foreground: #0a1628;
+  --primary: #1a73e8;
   --primary-foreground: #ffffff;
-  --secondary: #0e1a2e;
-  --secondary-foreground: #d7e6ff;
-  --muted: #0c1728;
-  --muted-foreground: #8aa6c9;
-  --accent: #12243d;
-  --accent-foreground: #e6f1ff;
-  --destructive: #ff5470;
-  --border: rgba(90, 150, 255, 0.2);
-  --input: rgba(90, 150, 255, 0.26);
-  --ring: #3aa0ff;
-  --chart-1: #35a3ff;
-  --chart-2: #7dd3ff;
-  --chart-3: #1b6bd6;
-  --chart-4: #9b8cff;
-  --chart-5: #35e0c8;
-  --sidebar: #070d18;
-  --sidebar-foreground: #cfe3ff;
-  --sidebar-primary: #2f8fff;
+  --secondary: #e8f0fb;
+  --secondary-foreground: #10233d;
+  --muted: #eef3fb;
+  --muted-foreground: #54657d;
+  --accent: #dfeafb;
+  --accent-foreground: #0a1628;
+  --destructive: #d92d4b;
+  --border: rgba(20, 60, 110, 0.16);
+  --input: rgba(20, 60, 110, 0.22);
+  --ring: #1a73e8;
+  --chart-1: #1a73e8;
+  --chart-2: #35a3ff;
+  --chart-3: #1457b0;
+  --chart-4: #6f5ce0;
+  --chart-5: #12a894;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #10233d;
+  --sidebar-primary: #1a73e8;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #10203a;
-  --sidebar-accent-foreground: #e6f1ff;
-  --sidebar-border: rgba(90, 150, 255, 0.18);
-  --sidebar-ring: #3aa0ff;
+  --sidebar-accent: #e8f0fb;
+  --sidebar-accent-foreground: #0a1628;
+  --sidebar-border: rgba(20, 60, 110, 0.14);
+  --sidebar-ring: #1a73e8;
 
-  --brand: #35a3ff;
-  --brand-soft: #7dd3ff;
+  --brand: #1a73e8;
+  --brand-soft: #1f6fd6;
+
+  --glass-from: rgba(255, 255, 255, 0.92);
+  --glass-to: rgba(240, 246, 255, 0.96);
+  --glass-border: rgba(20, 60, 110, 0.16);
+  --glass-shadow: 0 24px 60px -28px rgba(20, 50, 100, 0.32), 0 0 50px -22px rgba(53, 163, 255, 0.3);
+
+  --chrome-1: #16324f;
+  --chrome-2: #23425f;
+  --chrome-3: #5d7c9c;
+  --chrome-4: #0d2438;
+  --chrome-5: #2a4a6b;
+  --chrome-6: #47617e;
+  --chrome-shadow: rgba(10, 30, 60, 0.18);
+  --script-color: #1a73e8;
+  --script-glow: rgba(26, 115, 232, 0.35);
+  --script-glow-soft: rgba(26, 115, 232, 0.18);
 }
 
 .dark {
@@ -120,17 +144,39 @@
 
   --brand: #35a3ff;
   --brand-soft: #7dd3ff;
+
+  --glass-from: rgba(14, 27, 48, 0.82);
+  --glass-to: rgba(6, 12, 24, 0.9);
+  --glass-border: rgba(90, 150, 255, 0.28);
+  --glass-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4) inset, 0 24px 60px -20px rgba(0, 0, 0, 0.8), 0 0 50px -18px rgba(53, 163, 255, 0.5);
+
+  --chrome-1: #ffffff;
+  --chrome-2: #d7e5f5;
+  --chrome-3: #93a6bd;
+  --chrome-4: #f2f8ff;
+  --chrome-5: #a9bdd6;
+  --chrome-6: #6d8098;
+  --chrome-shadow: rgba(0, 0, 0, 0.55);
+  --script-color: #57b7ff;
+  --script-glow: rgba(53, 163, 255, 0.65);
+  --script-glow-soft: rgba(53, 163, 255, 0.35);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  :root {
+    color-scheme: light;
+  }
+  .dark {
+    color-scheme: dark;
+  }
   body {
     @apply bg-background text-foreground;
     background-image:
-      radial-gradient(60rem 40rem at 50% -10%, rgba(53, 163, 255, 0.16), transparent 70%),
-      radial-gradient(40rem 30rem at 100% 110%, rgba(53, 163, 255, 0.1), transparent 70%);
+      radial-gradient(60rem 40rem at 50% -10%, rgba(53, 163, 255, 0.14), transparent 70%),
+      radial-gradient(40rem 30rem at 100% 110%, rgba(53, 163, 255, 0.08), transparent 70%);
   }
   ::selection {
     background: rgba(53, 163, 255, 0.35);
@@ -141,35 +187,31 @@
   .text-chrome {
     background: linear-gradient(
       180deg,
-      #ffffff 0%,
-      #d7e5f5 38%,
-      #93a6bd 49%,
-      #f2f8ff 54%,
-      #a9bdd6 66%,
-      #6d8098 100%
+      var(--chrome-1) 0%,
+      var(--chrome-2) 38%,
+      var(--chrome-3) 49%,
+      var(--chrome-4) 54%,
+      var(--chrome-5) 66%,
+      var(--chrome-6) 100%
     );
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+    filter: drop-shadow(0 1px 2px var(--chrome-shadow));
   }
 
   .text-script {
-    color: #57b7ff;
+    color: var(--script-color);
     text-shadow:
-      0 0 12px rgba(53, 163, 255, 0.65),
-      0 0 32px rgba(53, 163, 255, 0.35);
+      0 0 12px var(--script-glow),
+      0 0 32px var(--script-glow-soft);
   }
 
   .glass-panel {
-    background:
-      linear-gradient(180deg, rgba(14, 27, 48, 0.82), rgba(6, 12, 24, 0.9));
+    background: linear-gradient(180deg, var(--glass-from), var(--glass-to));
     backdrop-filter: blur(18px);
-    border: 1px solid rgba(90, 150, 255, 0.28);
-    box-shadow:
-      0 0 0 1px rgba(0, 0, 0, 0.4) inset,
-      0 24px 60px -20px rgba(0, 0, 0, 0.8),
-      0 0 50px -18px rgba(53, 163, 255, 0.5);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
   }
 
   .neon-frame {

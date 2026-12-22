@@ -115,3 +115,7 @@ $RECYCLE.BIN/
 .ideavo/project
 # next-agents-md
 .next-docs/
+
+# local production build dir
+/.next-build/
+.next-build

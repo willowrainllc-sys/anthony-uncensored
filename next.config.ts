@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactCompiler: true,
   cacheComponents:false,
+  // Lets a local build run without clobbering the dev server's .next directory.
+  distDir: process.env.BUILD_DIST_DIR || ".next",
   images: {
     unoptimized: process.env.NODE_ENV === 'development',
     remotePatterns: [

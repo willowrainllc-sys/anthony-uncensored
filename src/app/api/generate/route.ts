@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
-import { auth } from "@/lib/auth";
+import { resolveSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { chatMessages } from "@/lib/chat-schema";
 import { generateImage } from "@/lib/media";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 export async function POST(request: NextRequest) {
-  const session = await auth.api.getSession({ headers: request.headers });
+  const session = await resolveSession(request.headers);
   if (!session) {
     return Response.json({ error: "Sign in to generate images." }, { status: 401 });
   }
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
   try {
     const image = await generateImage(prompt, size);
 
-    if (typeof body.messageId === "string") {
+    if (session.kind === "better-auth" && typeof body.messageId === "string") {
       const [row] = await db
         .select({ content: chatMessages.content })
         .from(chatMessages)

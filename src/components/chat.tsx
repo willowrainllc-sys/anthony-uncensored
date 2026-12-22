@@ -22,6 +22,7 @@ import { TerminalPanel } from "@/components/terminal";
 import { InstallPrompt } from "@/components/install-prompt";
 import WebAd from "@/components/web-ad";
 import { BrandLockup, LogoMark } from "@/components/brand";
+import { ThemeToggle } from "@/components/theme-toggle";
 import type { ChatStreamEvent, SessionSummary } from "@/lib/chat";
 
 interface MediaAttachment {
@@ -93,7 +94,7 @@ function MediaBody({ media }: { media: MediaAttachment }) {
         <img
           src={media.src}
           alt={media.prompt?.slice(0, 120) ?? "Generated image"}
-          className="w-full rounded-xl border border-white/10 bg-muted/40"
+          className="w-full rounded-xl border border-border bg-muted/40"
         />
         <figcaption className="text-xs text-muted-foreground">
           {media.prompt}
@@ -108,7 +109,7 @@ function MediaBody({ media }: { media: MediaAttachment }) {
       controls
       loop
       playsInline
-      className="w-full rounded-xl border border-white/10"
+      className="w-full rounded-xl border border-border"
     />
   );
 }
@@ -344,12 +345,12 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
       />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="z-10 border-b border-white/10 bg-[#060c17]/85 backdrop-blur-xl">
+        <header className="z-10 border-b border-border bg-card/85 backdrop-blur-xl">
           <div className="flex w-full items-center justify-between gap-3 px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] sm:px-4 sm:py-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <LogoMark className="size-8 sm:size-9" />
               <div className="min-w-0">
-                <h1 className="truncate font-display text-sm font-semibold tracking-[0.08em] text-white">
+                <h1 className="truncate font-display text-sm font-semibold tracking-[0.08em] text-foreground">
                   {name}
                 </h1>
                 <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -379,6 +380,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
               >
                 <MessageSquarePlus className="size-5" />
               </Button>
+              <ThemeToggle compact className="hidden sm:inline-flex" />
               <AccountMenu
                 name={user.name}
                 email={user.email}
@@ -417,7 +419,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
                 <p className="font-display text-[10px] uppercase tracking-[0.3em] text-brand-soft/70">
                   {tagline}
                 </p>
-                <h2 className="font-display text-xl font-semibold tracking-[0.04em] text-white sm:text-2xl">
+                <h2 className="font-display text-xl font-semibold tracking-[0.04em] text-foreground sm:text-2xl">
                   Welcome to {name}
                 </h2>
                 <p className="mx-auto max-w-md text-sm text-muted-foreground">
@@ -434,7 +436,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
                       setInput(suggestion);
                       textareaRef.current?.focus();
                     }}
-                    className="min-h-11 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:border-brand/40 hover:bg-brand/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="min-h-11 rounded-xl border border-border bg-muted/50 px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:border-brand/40 hover:bg-brand/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {suggestion}
                   </button>
@@ -460,7 +462,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
                         setInput("Draw a neon city skyline at dusk");
                         textareaRef.current?.focus();
                       }}
-                      className="mt-3 min-h-10 rounded-lg border border-brand/40 bg-brand/10 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-brand/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="mt-3 min-h-10 rounded-lg border border-brand/40 bg-brand/10 px-3.5 py-2 text-sm font-medium text-brand-soft transition-colors hover:bg-brand/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       Try: “Draw a neon city skyline at dusk”
                     </button>
@@ -469,7 +471,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
                   <p className="mt-2 text-sm text-muted-foreground">
                     Image generation is built in but needs a free Hugging Face
                     token before it can run. Add{" "}
-                    <code className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.8em]">
+                    <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.8em]">
                       HUGGINGFACE_API_KEY
                     </code>{" "}
                     to the deployment environment, then describe an image to
@@ -511,7 +513,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
           )}
         </main>
 
-        <div className="border-t border-white/10 bg-[#060c17]/90 backdrop-blur-xl">
+        <div className="border-t border-border bg-card/90 backdrop-blur-xl">
           <div className="mx-auto w-full max-w-3xl space-y-2 px-3 py-3 pb-2 sm:px-4 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <WebAd className="empty:hidden" />
             {error ? (
@@ -537,7 +539,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
                 placeholder={`Message ${name}…`}
                 aria-label="Message"
                 rows={1}
-                className="max-h-40 min-h-12 resize-none rounded-xl border-white/10 bg-white/[0.04] text-base focus-visible:border-brand/60 focus-visible:ring-brand/25"
+                className="max-h-40 min-h-12 resize-none rounded-xl text-base focus-visible:border-brand/60 focus-visible:ring-brand/25"
                 disabled={isStreaming}
               />
               {isStreaming ? (
@@ -546,7 +548,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
                   size="icon"
                   onClick={stop}
                   aria-label="Stop generating"
-                  className="size-12 shrink-0 rounded-xl border-white/15 bg-white/[0.04]"
+                  className="size-12 shrink-0 rounded-xl border-border bg-muted"
                 >
                   <Square className="size-4" />
                 </Button>
@@ -570,7 +572,7 @@ export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
 
         <nav
           aria-label="Primary"
-          className="border-t border-white/10 bg-[#060c17]/95 backdrop-blur-xl md:hidden"
+          className="border-t border-border bg-card/95 backdrop-blur-xl md:hidden"
         >
           <div className="grid grid-cols-4 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1.5">
             {[

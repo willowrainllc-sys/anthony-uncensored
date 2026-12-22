@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BrandLockup, LogoMark, Wordmark } from "@/components/brand";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 type Mode = "sign-in" | "sign-up" | "forgot-password" | "reset-password";
 
@@ -27,6 +28,7 @@ interface AuthFormProps {
   appName: string;
   emailConfigured: boolean;
   providers: SocialProviderId[];
+  supabaseGoogle?: boolean;
 }
 
 const PROVIDER_LABELS: Record<SocialProviderId, string> = {
@@ -136,6 +138,7 @@ export function AuthForm({
   appName,
   emailConfigured,
   providers,
+  supabaseGoogle = false,
 }: AuthFormProps) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -143,9 +146,9 @@ export function AuthForm({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState(false);
-  const [pendingProvider, setPendingProvider] = useState<SocialProviderId | null>(
-    null,
-  );
+  const [pendingProvider, setPendingProvider] = useState<
+    SocialProviderId | "supabase-google" | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [splash, setSplash] = useState(mode === "sign-in");
@@ -190,6 +193,13 @@ export function AuthForm({
     "forgot-password": "Enter your email and we'll send a reset link.",
     "reset-password": "Pick a new password for your account.",
   };
+
+  function handleSupabaseGoogle() {
+    setError(null);
+    setNotice(null);
+    setPendingProvider("supabase-google");
+    window.location.href = "/account/start";
+  }
 
   async function handleProvider(provider: SocialProviderId) {
     setError(null);
@@ -305,7 +315,7 @@ export function AuthForm({
   }
 
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-hidden bg-[#05080f] px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] sm:py-10">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-hidden bg-background px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] sm:py-10">
       <video
         className="absolute inset-0 size-full object-cover opacity-45 [filter:grayscale(1)_brightness(0.6)] motion-reduce:hidden"
         src="/auth-bg.mp4"
@@ -321,7 +331,7 @@ export function AuthForm({
         aria-hidden
         className="absolute inset-0 hidden bg-[url('/auth-bg.jpg')] bg-cover bg-center opacity-40 motion-reduce:block"
       />
-      <div aria-hidden className="absolute inset-0 bg-[#05080f]/70" />
+      <div aria-hidden className="absolute inset-0 bg-background/70" />
       <div
         aria-hidden
         className="absolute inset-0 bg-[radial-gradient(45rem_30rem_at_50%_8%,rgba(53,163,255,0.22),transparent_70%)]"
@@ -336,7 +346,7 @@ export function AuthForm({
       />
 
       {splash ? (
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-[#05080f]">
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-background">
           <div className="relative">
             <div
               aria-hidden
@@ -360,21 +370,87 @@ export function AuthForm({
       ) : null}
 
       <div className="relative z-10 flex w-full max-w-sm flex-col items-center">
+        <div className="mb-4 flex w-full justify-end">
+          <ThemeToggle compact />
+        </div>
         <BrandLockup className="text-lg" />
         <p className="mt-4 flex items-center gap-1.5 font-display text-[10px] font-medium uppercase tracking-[0.28em] text-brand-soft/70">
           <span className="inline-block size-1.5 rounded-full bg-brand shadow-[0_0_8px_2px_rgba(53,163,255,0.6)]" />
           Chat · Code · Create
         </p>
 
-        <div className="glass-panel neon-frame mt-6 w-full rounded-2xl p-5 text-white sm:p-6">
+        <div className="glass-panel neon-frame mt-6 w-full rounded-2xl p-5 text-card-foreground sm:p-6">
         <div className="mb-6 space-y-1.5">
           <h1 className="text-xl font-semibold tracking-tight sm:text-lg">
             {titles[mode]}
           </h1>
-          <p className="text-sm text-white/55">{subtitles[mode]}</p>
+          <p className="text-sm text-muted-foreground">{subtitles[mode]}</p>
         </div>
 
-        {providers.length > 0 && (mode === "sign-in" || mode === "sign-up") ? (
+        {supabaseGoogle && (mode === "sign-in" || mode === "sign-up") ? (
+          <div className="mb-5 space-y-4">
+            <div className="grid gap-2.5">
+              <button
+                type="button"
+                onClick={handleSupabaseGoogle}
+                disabled={pendingProvider !== null || pending}
+                className={`flex h-12 w-full items-center justify-center gap-3 rounded-md text-base font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/40 disabled:pointer-events-none disabled:opacity-60 ${PROVIDER_BUTTON_STYLES.google}`}
+              >
+                {pendingProvider === "supabase-google" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <ProviderIcon provider="google" className="size-5" />
+                )}
+                {pendingProvider === "supabase-google"
+                  ? "Redirecting…"
+                  : "Continue with Google"}
+              </button>
+            </div>
+            {providers.filter((p) => p !== "google").length > 0 ? (
+              <>
+                <div className="flex items-center gap-3" aria-hidden>
+                  <span className="h-px flex-1 bg-border" />
+                  <span className="font-display text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+                    or
+                  </span>
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+                <div className="grid gap-2.5">
+                  {providers
+                    .filter((p) => p !== "google")
+                    .map((provider) => {
+                      const isPending = pendingProvider === provider;
+                      return (
+                        <button
+                          key={provider}
+                          type="button"
+                          onClick={() => handleProvider(provider)}
+                          disabled={pendingProvider !== null || pending}
+                          className={`flex h-12 w-full items-center justify-center gap-3 rounded-md text-base font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/40 disabled:pointer-events-none disabled:opacity-60 ${PROVIDER_BUTTON_STYLES[provider]}`}
+                        >
+                          {isPending ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : (
+                            <ProviderIcon provider={provider} className="size-5" />
+                          )}
+                          {isPending
+                            ? "Redirecting…"
+                            : `Continue with ${PROVIDER_LABELS[provider]}`}
+                        </button>
+                      );
+                    })}
+                </div>
+              </>
+            ) : null}
+            <div className="flex items-center gap-3" aria-hidden>
+              <span className="h-px flex-1 bg-border" />
+              <span className="font-display text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+                or
+              </span>
+              <span className="h-px flex-1 bg-border" />
+            </div>
+          </div>
+        ) : providers.length > 0 && (mode === "sign-in" || mode === "sign-up") ? (
           <div className="mb-5 space-y-4">
             <div className="grid gap-2.5">
               {providers.map((provider) => {
@@ -400,11 +476,11 @@ export function AuthForm({
               })}
             </div>
             <div className="flex items-center gap-3" aria-hidden>
-              <span className="h-px flex-1 bg-white/10" />
-              <span className="font-display text-[10px] uppercase tracking-[0.2em] text-white/40">
+              <span className="h-px flex-1 bg-border" />
+              <span className="font-display text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
                 or
               </span>
-              <span className="h-px flex-1 bg-white/10" />
+              <span className="h-px flex-1 bg-border" />
             </div>
           </div>
         ) : null}
@@ -420,7 +496,7 @@ export function AuthForm({
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="Your name"
-                className="h-12 border-white/10 bg-white/[0.04] text-base text-white placeholder:text-white/30 focus-visible:border-brand/70 focus-visible:ring-brand/25"
+                className="h-12 text-base focus-visible:border-brand/70 focus-visible:ring-brand/25"
               />
             </div>
           ) : null}
@@ -437,7 +513,7 @@ export function AuthForm({
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="you@example.com"
-                className="h-12 border-white/10 bg-white/[0.04] text-base text-white placeholder:text-white/30 focus-visible:border-brand/70 focus-visible:ring-brand/25"
+                className="h-12 text-base focus-visible:border-brand/70 focus-visible:ring-brand/25"
               />
             </div>
           ) : null}
@@ -467,14 +543,14 @@ export function AuthForm({
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder="At least 8 characters"
-                  className="h-12 border-white/10 bg-white/[0.04] pr-12 text-base text-white placeholder:text-white/30 focus-visible:border-brand/70 focus-visible:ring-brand/25"
+                  className="h-12 pr-12 text-base focus-visible:border-brand/70 focus-visible:ring-brand/25"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((visible) => !visible)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   aria-pressed={showPassword}
-                  className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-white/50 transition-colors hover:text-white focus-visible:text-white focus-visible:outline-none"
+                  className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-none"
                 >
                   {showPassword ? (
                     <EyeOff className="size-4" />
@@ -487,7 +563,7 @@ export function AuthForm({
           ) : null}
 
           {error ? (
-            <p role="alert" className="text-sm text-red-300">
+            <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
           ) : null}
@@ -511,7 +587,7 @@ export function AuthForm({
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-white/55">
+        <p className="mt-6 text-center text-sm text-muted-foreground">
           {mode === "sign-in" ? (
             <>
               No account?{" "}

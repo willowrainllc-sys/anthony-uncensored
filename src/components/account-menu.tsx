@@ -32,15 +32,17 @@ export function AccountMenu({
 
   async function signOut() {
     setPending(true);
-    const { error } = await authClient.signOut();
-    if (error) {
-      toast.error(error.message ?? "Could not sign out.");
+    try {
+      // Clears both the Better Auth session and the Supabase Auth cookies.
+      await fetch("/api/account/signout", { method: "POST" });
+      await authClient.signOut().catch(() => undefined);
+      toast.success("Signed out.");
+      router.replace("/auth/sign-in");
+      router.refresh();
+    } catch {
+      toast.error("Could not sign out.");
       setPending(false);
-      return;
     }
-    toast.success("Signed out.");
-    router.replace("/auth/sign-in");
-    router.refresh();
   }
 
   return (

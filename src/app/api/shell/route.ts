@@ -1,12 +1,12 @@
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { resolveSession } from "@/lib/session";
 import { getShell, resetShell, shellStatus } from "@/lib/shell";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const session = await auth.api.getSession({ headers: request.headers });
+  const session = await resolveSession(request.headers);
   if (!session) {
     return Response.json({ error: "Not signed in." }, { status: 401 });
   }
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await auth.api.getSession({ headers: request.headers });
+  const session = await resolveSession(request.headers);
   if (!session) {
     return Response.json({ error: "Not signed in." }, { status: 401 });
   }
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const session = await auth.api.getSession({ headers: request.headers });
+  const session = await resolveSession(request.headers);
   if (!session) {
     return Response.json({ error: "Not signed in." }, { status: 401 });
   }

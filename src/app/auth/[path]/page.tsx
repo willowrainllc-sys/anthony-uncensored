@@ -1,10 +1,11 @@
 import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
 import type { Metadata } from "next";
-import { auth } from "@/lib/auth";
+import { resolveSession } from "@/lib/session";
 import { getEnabledProviders } from "@/lib/providers";
 import { SITE } from "@/lib/branding";
 import { AuthForm } from "@/components/auth-form";
+import { isSupabaseAuthConfigured } from "@/lib/supabase-auth";
 
 const MODES = ["sign-in", "sign-up", "forgot-password", "reset-password"] as const;
 type Mode = (typeof MODES)[number];
@@ -52,7 +53,7 @@ export default async function AuthPage({
   if (!isMode(path)) notFound();
 
   const { token } = await searchParams;
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await resolveSession(await headers());
   if (session && (path === "sign-in" || path === "sign-up")) {
     redirect("/");
   }
@@ -64,6 +65,7 @@ export default async function AuthPage({
       appName={SITE.name}
       emailConfigured={Boolean(process.env.RESEND_API_KEY)}
       providers={getEnabledProviders()}
+      supabaseGoogle={isSupabaseAuthConfigured()}
     />
   );
 }

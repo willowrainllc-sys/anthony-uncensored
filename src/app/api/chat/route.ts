@@ -1,8 +1,6 @@
 import { NextRequest } from "next/server";
-import { and, eq } from "drizzle-orm";
-import { auth } from "@/lib/auth";
-import { db } from "@/lib/db";
-import { chatMessages, chatSessions } from "@/lib/chat-schema";
+import { resolveSession } from "@/lib/session";
+import { getChatStore } from "@/lib/chat-store";
 import {
   isChatMessage,
   MAX_MESSAGE_LENGTH,
@@ -32,11 +30,13 @@ function streamMedia({
   prompt,
   sessionId,
   hasToken,
+  append,
 }: {
   kind: "image" | "video";
   prompt: string;
   sessionId: string;
   hasToken: boolean;
+  append: (message: ChatMessage) => Promise<void>;
 }) {
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -78,14 +78,10 @@ function streamMedia({
           src: image.dataUrl,
           stored: false,
         }));
-        await db
-          .insert(chatMessages)
-          .values({
-            sessionId,
-            role: "assistant",
-            content: `![${prompt.slice(0, 80)}](${stored.stored ? stored.src : "generated image"})`,
-          })
-          .catch(() => {});
+        await append({
+          role: "assistant",
+          content: `![${prompt.slice(0, 80)}](${stored.stored ? stored.src : "generated image"})`,
+        }).catch(() => {});
         send({
           type: "media",
           media: {
@@ -124,10 +120,11 @@ function streamMedia({
 }
 
 export async function POST(request: NextRequest) {
-  const session = await auth.api.getSession({ headers: request.headers });
+  const session = await resolveSession(request.headers);
   if (!session) {
     return Response.json({ error: "Sign in to chat." }, { status: 401 });
   }
+  const store = getChatStore(session);
   if (!API_KEY) {
     return Response.json(
       {
@@ -183,37 +180,18 @@ export async function POST(request: NextRequest) {
       : null;
 
   if (sessionId) {
-    const [owned] = await db
-      .select({ id: chatSessions.id })
-      .from(chatSessions)
-      .where(
-        and(
-          eq(chatSessions.id, sessionId),
-          eq(chatSessions.userId, session.user.id),
-        ),
-      )
-      .limit(1);
-    if (!owned) sessionId = null;
+    const existing = await store.load(sessionId);
+    if (!existing) sessionId = null;
   }
 
   if (!sessionId) {
-    const [created] = await db
-      .insert(chatSessions)
-      .values({
-        userId: session.user.id,
-        title: titleFromMessage(lastUserMessage.content),
-      })
-      .returning({ id: chatSessions.id });
+    const created = await store.create(
+      titleFromMessage(lastUserMessage.content),
+    );
     sessionId = created.id;
-  } else {
-    await db
-      .update(chatSessions)
-      .set({ updatedAt: new Date() })
-      .where(eq(chatSessions.id, sessionId));
   }
 
-  await db.insert(chatMessages).values({
-    sessionId,
+  await store.append(sessionId, {
     role: "user",
     content: lastUserMessage.content,
   });
@@ -227,6 +205,7 @@ export async function POST(request: NextRequest) {
       prompt: extractPrompt(lastUserMessage.content),
       sessionId: persistedSessionId,
       hasToken: Boolean(getHfToken()),
+      append: (message) => store.append(persistedSessionId, message),
     });
   }
 
@@ -330,9 +309,8 @@ export async function POST(request: NextRequest) {
       }
 
       if (answer.trim()) {
-        await db
-          .insert(chatMessages)
-          .values({ sessionId: persistedSessionId, role: "assistant", content: answer })
+        await store
+          .append(persistedSessionId, { role: "assistant", content: answer })
           .catch(() => {});
       }
 

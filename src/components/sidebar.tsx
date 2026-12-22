@@ -145,7 +145,7 @@ export function Sidebar({
           </div>
         </div>
 
-        <div className="border-t border-white/10 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="border-t border-border px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <WebAd format="sidebar" className="empty:hidden" />
         </div>
       </aside>

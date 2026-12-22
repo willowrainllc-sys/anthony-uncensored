@@ -203,18 +203,18 @@ export function TerminalPanel({
       <aside
         aria-label="PowerShell terminal"
         className={cn(
-          "fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-white/10 bg-[#04070d] transition-transform duration-200",
+          "fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-border bg-background transition-transform duration-200",
           "sm:w-[min(34rem,92vw)] lg:static lg:z-auto lg:w-[26rem] lg:translate-x-0 lg:transition-none",
           open ? "translate-x-0" : "translate-x-full lg:hidden",
         )}
       >
-        <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] lg:pt-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] lg:pt-2.5">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex size-7 items-center justify-center rounded-md bg-brand/15 text-brand">
               <TerminalIcon className="size-4" />
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-semibold tracking-wide text-white">
+              <p className="text-xs font-semibold tracking-wide text-foreground">
                 PowerShell
               </p>
               <p className="truncate font-mono text-[11px] text-muted-foreground">
@@ -258,7 +258,7 @@ export function TerminalPanel({
                     {PROMPT} {line.cwd ? shortPath(line.cwd) : "~"}
                     <ChevronRight className="mx-0.5 inline size-3" />
                   </span>
-                  <span className="text-white">{line.text}</span>
+                  <span className="text-foreground">{line.text}</span>
                 </p>
               ) : (
                 <pre
@@ -268,7 +268,7 @@ export function TerminalPanel({
                       ? "text-red-300"
                       : line.kind === "note"
                         ? "text-muted-foreground italic"
-                        : "text-white/80",
+                        : "text-foreground/80",
                   )}
                 >
                   {line.text}
@@ -285,7 +285,7 @@ export function TerminalPanel({
           ) : null}
         </div>
 
-        <div className="border-t border-white/10 bg-black/40 px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+        <div className="border-t border-border bg-muted/60 px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
           <div className="flex items-center gap-2 font-mono text-[12.5px]">
             <span className="shrink-0 select-none text-brand/70">
               {PROMPT}
@@ -302,7 +302,7 @@ export function TerminalPanel({
               aria-label="Command"
               placeholder={running ? "Waiting for the command to finish…" : "Get-ChildItem"}
               disabled={running}
-              className="min-w-0 flex-1 bg-transparent text-white caret-brand outline-none placeholder:text-white/25"
+              className="min-w-0 flex-1 bg-transparent text-foreground caret-brand outline-none placeholder:text-muted-foreground/60"
             />
             <Button
               size="sm"
