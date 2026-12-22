@@ -8,6 +8,7 @@ import {
   ImageIcon,
   Loader2,
   Menu,
+  Newspaper,
   MessageSquarePlus,
   Send,
   Settings,
@@ -538,6 +539,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div className="flex items-center gap-2">
                   {freeRemaining !== null ? <span className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground">{freeRemaining}/10 chats · {freeImages ?? 15}/15 images today</span> : null}
+                  <a href="/feed" className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">Feed</a>
                   <a href="/connectors" className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">Connectors</a>
                   <a href="/remote" className="inline-flex min-h-9 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">Remote</a>
                   <ModelPicker
@@ -595,13 +597,19 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
           aria-label="Primary"
           className="border-t border-border bg-card/95 backdrop-blur-xl md:hidden"
         >
-          <div className="grid grid-cols-4 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1.5">
+          <div className="grid grid-cols-5 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1.5">
             {[
               {
                 label: "Home",
                 icon: Home,
                 active: true,
                 onClick: newChat,
+              },
+              {
+                label: "Feed",
+                icon: Newspaper,
+                active: false,
+                onClick: () => { window.location.href = "/feed"; },
               },
               {
                 label: "Terminal",
