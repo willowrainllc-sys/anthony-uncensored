@@ -15,12 +15,16 @@ export async function GET(request: NextRequest) {
     session.ownerKey,
     request.headers.get("x-timezone"),
   );
+  const unlimited =
+    billing.reason === "subscribed" || billing.reason === "admin";
   return Response.json({
     ok: true,
-    subscribed: billing.reason === "subscribed",
+    subscribed: unlimited,
+    admin: billing.reason === "admin",
+    unlimited,
     ...quota,
-    remaining: billing.reason === "subscribed" ? null : quota.remaining,
-    imagesRemaining: billing.reason === "subscribed" ? null : quota.imagesRemaining,
+    remaining: unlimited ? null : quota.remaining,
+    imagesRemaining: unlimited ? null : quota.imagesRemaining,
     reset: "midnight in your timezone",
   });
 }

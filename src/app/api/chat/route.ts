@@ -228,7 +228,7 @@ export async function POST(request: NextRequest) {
   }
   const access = await getBillingStatus(session);
   const quota = readQuota(request.headers.get("cookie"), session.ownerKey, request.headers.get("x-timezone"));
-  const subscribed = access.reason === "subscribed";
+  const subscribed = access.reason === "subscribed" || access.reason === "admin"; // admin = unlimited
   if (!subscribed && quota.remaining <= 0) {
     return Response.json(
       { error: "You used your 10 free chats today. Upgrade to Pro for unlimited chats, or come back after midnight.", code: "FREE_LIMIT", quota },

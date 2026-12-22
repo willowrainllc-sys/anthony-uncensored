@@ -5,6 +5,7 @@ import { isDatabaseConfigured } from "./db-url";
 import { purchases, type Purchase } from "./billing-schema";
 import type { AppSession } from "./session";
 import { SITE } from "./branding";
+import { isAdminEmail } from "./admin-allowlist";
 
 /** Days of full access every new account gets before a subscription is required. */
 export const TRIAL_DAYS = 0; // No trial: freemium 10 free chats/day, then $15/month.
@@ -22,7 +23,7 @@ export const PLAN = {
   lookupKey: isFreechat ? "freechat_pro_monthly_usd_v2" : "anthony_pro_monthly_usd_v2",
   priceId: process.env.STRIPE_PRICE_ID?.trim() || (isFreechat ? "price_1UpYLPGnDq04kF97yFguafti" : "price_1UpYLNGnDq04kF97bquqIZ51"),
   blurb: "Unlimited chat and code, plus image generation.",
-  terms: "Free: 10 chats/day + 15 images/day, resets midnight your timezone. Pro: $15.00/month unlimited, no trial, cancel anytime.",
+  terms: "Free: 10 chats/day + 5 images/day, resets midnight your timezone. Pro: $15.00/month unlimited, no trial, cancel anytime.",
 };
 
 export const ACTIVE_SUBSCRIPTION_STATUSES = [
@@ -42,7 +43,12 @@ export function formatPrice(amount: number, currency: string) {
   }).format(amount / 100);
 }
 
-export type AccessReason = "subscribed" | "trial" | "expired" | "sign_in";
+export type AccessReason = "admin" | "subscribed" | "trial" | "expired" | "sign_in";
+
+/** Admin-allowlisted and subscribed users are unlimited (no quota wall). */
+export function isUnlimitedAccess(status: BillingStatus): boolean {
+  return status.reason === "admin" || status.reason === "subscribed";
+}
 
 export interface BillingStatus {
   /** Full access to chat, code and images. */
@@ -87,6 +93,18 @@ export async function getBillingStatus(
     return {
       hasAccess: false,
       reason: "sign_in",
+      trialEndsAt: null,
+      subscription: null,
+    };
+  }
+
+  // Admin allowlist (Anthony's Gmails on file, Selena/Lily via env once
+  // confirmed): unlimited out the gate, before any database/subscription
+  // check, on both Anthony and Freechat deployments.
+  if (isAdminEmail(session.user.email)) {
+    return {
+      hasAccess: true,
+      reason: "admin",
       trialEndsAt: null,
       subscription: null,
     };

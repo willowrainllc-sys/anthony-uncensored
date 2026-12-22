@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { signJWT } from "@vercel/kms";
 import { resolveSession } from "@/lib/session";
+import { isAdminEmail } from "@/lib/admin-allowlist";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,13 +12,9 @@ export const dynamic = "force-dynamic";
 const ISSUER_ID =
   process.env.VERCEL_KMS_ISSUER_ID ?? "1047d9fc-1ac1-4fcc-8b67-fafb1f0cda0e";
 
-function isAdmin(email: string) {
-  const admins = (process.env.ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((value) => value.trim().toLowerCase())
-    .filter(Boolean);
-  return admins.includes(email.toLowerCase());
-}
+// Shared admin allowlist: Anthony's Gmails on file + ADMIN_EMAILS env
+// (Selena/Lily once their addresses are confirmed — never invented).
+const isAdmin = isAdminEmail;
 
 /**
  * Mints a short-lived (5 minute) KMS-signed JWT for the signed-in user.

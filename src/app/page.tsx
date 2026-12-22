@@ -24,9 +24,11 @@ export default async function Home() {
     const { name, tagline } = getSystemConfig();
     const billing = await getBillingStatus(session);
     const planLabel =
-      billing.reason === "subscribed"
-        ? `${SITE.shortName} Pro`
-        : "Free · 10 chats + 5 images/day";
+      billing.reason === "admin"
+        ? "Admin · Unlimited"
+        : billing.reason === "subscribed"
+          ? `${SITE.shortName} Pro`
+          : "Free · 10 chats + 5 images/day";
     return (
       <Chat
         name={name}
