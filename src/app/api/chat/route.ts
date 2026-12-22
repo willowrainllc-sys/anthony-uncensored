@@ -64,7 +64,7 @@ function streamMedia({
       if (!hasToken) {
         send({
           type: "delta",
-          text: "Image generation needs a free Hugging Face token. Add HUGGINGFACE_API_KEY to .env and restart the server, then ask again.",
+          text: "Image generation is built in but needs a free Hugging Face token before it can run. Add HUGGINGFACE_API_KEY to the deployment environment, then describe an image to create one.",
         });
         send({ type: "media", media: { kind, status: "failed", prompt } });
         send({ type: "done" });

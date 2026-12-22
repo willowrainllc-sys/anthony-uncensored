@@ -1,1 +1,27 @@
-export default function sitemap(){return[{url:'https://anthonyuncensored.com/',changeFrequency:'daily',priority:1},{url:'https://anthonyuncensored.com/account',changeFrequency:'monthly',priority:.5}];}
+import type { MetadataRoute } from "next";
+import { getSiteUrl } from "@/lib/site";
+
+export default function sitemap(): MetadataRoute.Sitemap {
+  const base = getSiteUrl();
+  const now = new Date();
+  return [
+    {
+      url: `${base}/`,
+      lastModified: now,
+      changeFrequency: "weekly",
+      priority: 1,
+    },
+    {
+      url: `${base}/auth/sign-up`,
+      lastModified: now,
+      changeFrequency: "monthly",
+      priority: 0.6,
+    },
+    {
+      url: `${base}/auth/sign-in`,
+      lastModified: now,
+      changeFrequency: "monthly",
+      priority: 0.5,
+    },
+  ];
+}

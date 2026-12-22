@@ -2,7 +2,7 @@
 export default function AccountSetup(){const[email,setEmail]=useState('');const[msg,setMsg]=useState('');
  const configured=supabaseConfigured();
  return <main style={{maxWidth:440,margin:'8vh auto',padding:24,fontFamily:'system-ui'}}>
- <img src='/logo.svg' alt='' width={64} height={64}/><h1>Set up your account</h1>
+ <img src='/icon-512.png' alt='' width={64} height={64}/><h1>Set up your account</h1>
  <p>Save login and chat sessions across devices.</p>
  {!configured&&<p role='status'>Account backend not configured yet (Supabase env pending). Chat still works.</p>}
  <button disabled={!configured} onClick={()=>{const u=googleLoginUrl(location.origin);if(u)location.href=u;}}

@@ -1,12 +1,11 @@
 import type { MetadataRoute } from "next";
-import { getSystemConfig } from "@/lib/system";
+import { SITE } from "@/lib/branding";
 
 export default function manifest(): MetadataRoute.Manifest {
-  const { name, tagline } = getSystemConfig();
   return {
-    name,
-    short_name: "Anthony",
-    description: tagline,
+    name: SITE.name,
+    short_name: SITE.shortName,
+    description: SITE.description,
     start_url: "/",
     scope: "/",
     display: "standalone",

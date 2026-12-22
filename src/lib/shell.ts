@@ -46,7 +46,7 @@ class ShellSession {
 
   private ensure(): ChildProcessWithoutNullStreams {
     if (this.child && !this.exited) return this.child;
-    if (!fs.existsSync(PWSH_PATH)) {
+    if (!fs.existsSync(/*turbopackIgnore: true*/ PWSH_PATH)) {
       throw new Error(
         "PowerShell is not installed on this server. Run scripts/install-pwsh.sh.",
       );
@@ -55,7 +55,7 @@ class ShellSession {
       PWSH_PATH,
       ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"],
       {
-        cwd: fs.existsSync(WORKDIR) ? WORKDIR : process.cwd(),
+        cwd: fs.existsSync(/*turbopackIgnore: true*/ WORKDIR) ? WORKDIR : process.cwd(),
         env: {
           ...process.env,
           TERM: "dumb",
@@ -239,7 +239,7 @@ export function resetShell(userId: string) {
 export function shellStatus(userId: string) {
   const session = shells.get(userId);
   return {
-    installed: fs.existsSync(PWSH_PATH),
+    installed: fs.existsSync(/*turbopackIgnore: true*/ PWSH_PATH),
     running: Boolean(session),
     busy: session?.busy ?? false,
     workdir: WORKDIR,

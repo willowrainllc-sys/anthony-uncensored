@@ -1,4 +1,6 @@
-const DEFAULT_SITE_URL = "https://anthonyuncensored.com";
+import { DEFAULT_SITE_URL } from "./branding";
+
+export { DEFAULT_SITE_URL };
 
 /**
  * The app's public origin, used for canonical URLs, Open Graph tags and auth
@@ -22,6 +24,14 @@ export function getSiteOrigin() {
 }
 
 /**
+ * The address a provider must redirect back to after OAuth. Better Auth serves
+ * every provider's callback at `/api/auth/callback/<provider>`.
+ */
+export function getProviderCallbackUrl(provider: string) {
+  return `${getSiteOrigin()}/api/auth/callback/${provider}`;
+}
+
+/**
  * Origins Better Auth will accept on state-changing requests. The production
  * domain is always allowed; preview hosts and localhost are included so the
  * same build works in the sandbox and behind the preview proxy.
@@ -35,9 +45,10 @@ export function getTrustedOrigins() {
   return Array.from(
     new Set([
       getSiteOrigin(),
+      "https://anthonyuncensored.com",
       "https://www.anthonyuncensored.com",
       "*.e2b.app",
-      "http://localhost:4000",
+      "http://localhost:*",
       ...fromEnv,
     ]),
   );

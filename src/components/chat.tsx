@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   History,
   Home,
+  ImageIcon,
   Loader2,
   Menu,
   MessageSquarePlus,
@@ -19,6 +20,7 @@ import { Sidebar } from "@/components/sidebar";
 import { AccountMenu } from "@/components/account-menu";
 import { TerminalPanel } from "@/components/terminal";
 import { InstallPrompt } from "@/components/install-prompt";
+import WebAd from "@/components/web-ad";
 import { BrandLockup, LogoMark } from "@/components/brand";
 import type { ChatStreamEvent, SessionSummary } from "@/lib/chat";
 
@@ -40,12 +42,14 @@ interface ChatProps {
   name: string;
   tagline: string;
   user: { name: string; email: string };
+  imageEnabled: boolean;
 }
 
 const SUGGESTIONS = [
   "Explain how mixture-of-experts models work",
   "Write a haiku about late-night debugging",
   "Draft a polite but firm email to my landlord",
+  "Draw a neon city skyline at dusk",
 ];
 
 function renderInline(text: string) {
@@ -135,7 +139,7 @@ function MessageBody({ content }: { content: string }) {
   );
 }
 
-export function Chat({ name, tagline, user }: ChatProps) {
+export function Chat({ name, tagline, user, imageEnabled }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
@@ -436,6 +440,43 @@ export function Chat({ name, tagline, user }: ChatProps) {
                   </button>
                 ))}
               </div>
+
+              <div className="w-full max-w-md rounded-2xl border border-brand/25 bg-brand/[0.06] p-4 text-left">
+                <div className="flex items-center gap-2">
+                  <ImageIcon className="size-4 text-brand" />
+                  <h3 className="font-display text-xs font-semibold uppercase tracking-[0.18em] text-brand-soft/85">
+                    Create images
+                  </h3>
+                </div>
+                {imageEnabled ? (
+                  <>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Describe any picture and it will be generated right here in
+                      the chat, then saved to your account.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInput("Draw a neon city skyline at dusk");
+                        textareaRef.current?.focus();
+                      }}
+                      className="mt-3 min-h-10 rounded-lg border border-brand/40 bg-brand/10 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-brand/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      Try: “Draw a neon city skyline at dusk”
+                    </button>
+                  </>
+                ) : (
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Image generation is built in but needs a free Hugging Face
+                    token before it can run. Add{" "}
+                    <code className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.8em]">
+                      HUGGINGFACE_API_KEY
+                    </code>{" "}
+                    to the deployment environment, then describe an image to
+                    create one.
+                  </p>
+                )}
+              </div>
             </div>
           ) : (
             <div className="space-y-5 sm:space-y-6">
@@ -472,6 +513,7 @@ export function Chat({ name, tagline, user }: ChatProps) {
 
         <div className="border-t border-white/10 bg-[#060c17]/90 backdrop-blur-xl">
           <div className="mx-auto w-full max-w-3xl space-y-2 px-3 py-3 pb-2 sm:px-4 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <WebAd className="empty:hidden" />
             {error ? (
               <p
                 role="alert"

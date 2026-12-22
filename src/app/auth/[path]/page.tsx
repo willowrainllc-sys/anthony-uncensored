@@ -1,6 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { auth, googleEnabled } from "@/lib/auth";
+import type { Metadata } from "next";
+import { auth } from "@/lib/auth";
+import { getEnabledProviders } from "@/lib/providers";
 import { getSystemConfig } from "@/lib/system";
 import { AuthForm } from "@/components/auth-form";
 
@@ -9,6 +11,34 @@ type Mode = (typeof MODES)[number];
 
 function isMode(value: string): value is Mode {
   return (MODES as readonly string[]).includes(value);
+}
+
+const MODE_TITLES: Record<Mode, string> = {
+  "sign-in": "Sign in",
+  "sign-up": "Create account",
+  "forgot-password": "Reset password",
+  "reset-password": "Choose a new password",
+};
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ path: string }>;
+}): Promise<Metadata> {
+  const { path } = await params;
+  if (!isMode(path)) return {};
+  const appName = getSystemConfig().name;
+  const title = MODE_TITLES[path];
+  return {
+    title,
+    description: `${title} to ${appName} — uncensored AI chat, code and image tools.`,
+    alternates: { canonical: `/${path}` },
+    openGraph: { title: `${title} · ${appName}`, url: `/${path}` },
+    twitter: { title: `${title} · ${appName}` },
+    // Auth screens shouldn't be indexed; they'd otherwise compete with the
+    // public landing page for the brand name.
+    robots: { index: false, follow: true },
+  };
 }
 
 export default async function AuthPage({
@@ -33,7 +63,7 @@ export default async function AuthPage({
       token={token}
       appName={getSystemConfig().name}
       emailConfigured={Boolean(process.env.RESEND_API_KEY)}
-      googleEnabled={googleEnabled}
+      providers={getEnabledProviders()}
     />
   );
 }

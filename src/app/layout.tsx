@@ -27,40 +27,71 @@ const allura = Allura({
   weight: ["400"],
 });
 
-import { getSystemConfig } from "@/lib/system";
 import { getSiteUrl } from "@/lib/site";
+import { SITE } from "@/lib/branding";
+
+const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
-  metadataBase: new URL(getSiteUrl()),
-  title: getSystemConfig().name,
-  description: getSystemConfig().tagline,
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: `${SITE.name} — ${SITE.tagline}`,
+    template: `%s · ${SITE.name}`,
+  },
+  applicationName: SITE.name,
+  description: SITE.description,
+  keywords: [...SITE.keywords],
+  authors: [{ name: SITE.name }],
+  creator: SITE.name,
+  publisher: SITE.name,
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     url: "/",
-    siteName: getSystemConfig().name,
-    title: getSystemConfig().name,
-    description: getSystemConfig().tagline,
+    siteName: SITE.name,
+    title: `${SITE.name} — ${SITE.tagline}`,
+    description: SITE.description,
+    images: [
+      {
+        url: "/opengraph-image.png",
+        width: 1200,
+        height: 630,
+        alt: SITE.name,
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
-    title: getSystemConfig().name,
-    description: getSystemConfig().tagline,
+    title: `${SITE.name} — ${SITE.tagline}`,
+    description: SITE.description,
+    images: ["/opengraph-image.png"],
   },
-  robots: { index: false, follow: false },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large" },
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    title: getSystemConfig().name,
+    title: SITE.shortName,
     statusBarStyle: "black-translucent",
   },
   icons: {
     icon: [
+      { url: "/favicon.ico", sizes: "any" },
       { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
     ],
     apple: [{ url: "/apple-icon.png", sizes: "180x180" }],
   },
+  ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim()
+    ? {
+        verification: {
+          google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION.trim(),
+        },
+      }
+    : {}),
 };
 
 export const viewport: Viewport = {
@@ -68,6 +99,20 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: "#05080f",
+};
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: SITE.name,
+  alternateName: SITE.shortName,
+  url: siteUrl,
+  description: SITE.description,
+  applicationCategory: "UtilitiesApplication",
+  operatingSystem: "Web, Android, iOS",
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  image: `${siteUrl}/opengraph-image.png`,
+  publisher: { "@type": "Organization", name: SITE.name, url: siteUrl },
 };
 
 export default function RootLayout({
@@ -80,6 +125,10 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${orbitron.variable} ${allura.variable} antialiased`}
       >
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
         <TooltipProvider>
           <Toaster theme="dark" />
           {children}

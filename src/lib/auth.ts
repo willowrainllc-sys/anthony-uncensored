@@ -6,27 +6,23 @@ import * as authSchema from "./auth-schema";
 import { sendEmail, sendWelcomeEmail } from "./email";
 import { getSiteUrl, getTrustedOrigins } from "./site";
 import { getSystemConfig } from "./system";
+import { buildSocialProviders, getEnabledProviders } from "./providers";
 
 const isProduction = process.env.NODE_ENV === "production";
 const emailConfigured = Boolean(process.env.RESEND_API_KEY);
 
-const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
-const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+const socialProviders = buildSocialProviders();
 
-export const googleEnabled = Boolean(googleClientId && googleClientSecret);
+/** Kept for backwards compatibility with callers importing this flag. */
+export const googleEnabled = "google" in socialProviders;
+
+export const enabledProviders = getEnabledProviders();
 
 export const auth = betterAuth({
   baseURL: getSiteUrl(),
   trustedOrigins: getTrustedOrigins(),
-  ...(googleEnabled
-    ? {
-        socialProviders: {
-          google: {
-            clientId: googleClientId!,
-            clientSecret: googleClientSecret!,
-          },
-        },
-      }
+  ...(Object.keys(socialProviders).length
+    ? { socialProviders: socialProviders as never }
     : {}),
   database: drizzleAdapter(db, {
     provider: "pg",

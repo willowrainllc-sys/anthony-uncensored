@@ -4,6 +4,7 @@ import { MessageSquarePlus, MessagesSquare, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BrandLockup } from "@/components/brand";
+import WebAd from "@/components/web-ad";
 import { cn } from "@/lib/utils";
 import type { SessionSummary } from "@/lib/chat";
 
@@ -142,6 +143,10 @@ export function Sidebar({
               ))
             )}
           </div>
+        </div>
+
+        <div className="border-t border-white/10 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <WebAd format="sidebar" className="empty:hidden" />
         </div>
       </aside>
     </>
