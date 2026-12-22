@@ -138,81 +138,51 @@ const FREE_MODELS = [
   "deepseek",
 ];
 
-async function fetchKeylessAnswer(messages: ChatMessage[]): Promise<string> {
-  const response = await fetch(
-    "https://keylessai.thryx.workers.dev/v1/chat/completions",
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages: [
-          { role: "system", content: getSystemConfig().prompt },
-          ...messages.slice(-12),
-        ],
-      }),
-      cache: "no-store",
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`keyless:${response.status}`);
-  }
+const FREE_PROVIDERS: { url: string; model: string }[] = [
+  { url: "https://ai-gateway.kilo.ai/api/v1/chat/completions", model: "kilo-auto/free" },
+  { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "DeepSeek-V4.1-Flash-1017" },
+  { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "gpt-oss-120b" },
+  { url: "https://api.llm7.io/v1/chat/completions", model: "gpt-oss:20b" },
+  { url: "https://keylessai.thryx.workers.dev/v1/chat/completions", model: "gpt-4o-mini" },
+  { url: "https://text.pollinations.ai/openai", model: "openai-fast" },
+];
+
+async function fetchOpenAiAnswer(
+  url: string,
+  model: string,
+  messages: ChatMessage[],
+): Promise<string> {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: getSystemConfig().prompt },
+        ...messages.slice(-12),
+      ],
+    }),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error(`${model}:${response.status}`);
   const data = (await response.json()) as {
     choices?: { message?: { content?: string } }[];
   };
   const text = data.choices?.[0]?.message?.content?.trim();
-  if (!text) throw new Error("keyless:empty");
+  if (!text) throw new Error(`${model}:empty`);
   return text;
 }
 
 async function fetchFreeAnswer(messages: ChatMessage[]): Promise<string> {
-  try {
-    return await fetchKeylessAnswer(messages);
-  } catch {
-    // Fall through to Pollinations aliases below.
-  }
-  const transcript = messages
-    .slice(-12)
-    .map((m) => `${m.role}: ${m.content}`)
-    .join("\n")
-    .slice(-6000);
-  const system = getSystemConfig().prompt.slice(0, 1000);
   const errors: string[] = [];
-
-  // The public free tier intermittently rejects a single model alias (400) and
-  // shares a low per-IP limit across all models (402). Try aliases in turn so a
-  // broken alias still answers; a rate limit stops early since it is shared.
-  for (const model of FREE_MODELS) {
-    const url =
-      "https://text.pollinations.ai/" +
-      encodeURIComponent(transcript) +
-      "?model=" +
-      encodeURIComponent(model) +
-      "&system=" +
-      encodeURIComponent(system);
-    let response: Response;
+  for (const provider of FREE_PROVIDERS) {
     try {
-      response = await fetch(url, { cache: "no-store" });
-    } catch {
-      errors.push(`${model}:network`);
-      continue;
-    }
-    if (response.ok) {
-      const text = (await response.text()).trim();
-      if (text) return text;
-      errors.push(`${model}:empty`);
-      continue;
-    }
-    const detail = await upstreamDetail(response);
-    errors.push(`${model}:${response.status}`);
-    if (response.status === 402 || response.status === 429) {
-      throw new Error(`Free tier is rate limited. ${detail}`.slice(0, 240));
+      return await fetchOpenAiAnswer(provider.url, provider.model, messages);
+    } catch (error) {
+      errors.push((error as Error).message);
     }
   }
-
-  throw new Error(
-    `Free models unavailable (${errors.join(", ")}).`.slice(0, 240),
-  );
+  throw new Error(`Free providers unavailable (${errors.join(", ")}).`.slice(0, 240));
 }
 
 function streamTextAnswer(
