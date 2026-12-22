@@ -1,4 +1,5 @@
 "use client";
+import { BrandLockup } from "@/components/brand";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -27,6 +28,7 @@ export default function RemotePage() {
   return (
     <main className="mx-auto max-w-2xl px-4 py-10">
       <a href="/" className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium">← Back to chat</a>
+      <BrandLockup compact className="mb-4 text-sm" />
       <h1 className="font-display text-2xl font-bold">Remote</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         Set up the desktop companion to control your desktop app/computer and build software from here.

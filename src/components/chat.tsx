@@ -12,6 +12,7 @@ import {
   MessageSquarePlus,
   Send,
   Settings,
+  Mic,
   Square,
   Terminal as TerminalIcon,
 } from "lucide-react";
@@ -24,6 +25,7 @@ import { TerminalPanel } from "@/components/terminal";
 import { InstallPrompt } from "@/components/install-prompt";
 import WebAd from "@/components/web-ad";
 import { BrandLockup, LogoMark } from "@/components/brand";
+import { SITE } from "@/lib/branding";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ModelPicker } from "@/components/model-picker";
 import { AUTO_ID } from "@/lib/model-catalog";
@@ -54,12 +56,9 @@ interface ChatProps {
   planLabel: string | null;
 }
 
-const SUGGESTIONS = [
-  "Explain how mixture-of-experts models work",
-  "Write a haiku about late-night debugging",
-  "Draft a polite but firm email to my landlord",
-  "Draw a neon city skyline at dusk",
-];
+const SUGGESTIONS = SITE.isFreechat
+  ? ["Write or run code","Build a small web app","Explain something complicated","Write or edit"]
+  : ["Explain how mixture-of-experts models work","Write a haiku about late-night debugging","Draft a polite but firm email to my landlord","Draw a neon city skyline at dusk"];
 
 function renderInline(text: string) {
   const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
@@ -375,14 +374,15 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
               <LogoMark className="size-8 sm:size-9" />
               <div className="min-w-0">
                 <h1 className="truncate font-display text-sm font-semibold tracking-[0.08em] text-foreground">
-                  {name}
+                  {SITE.name}
                 </h1>
                 <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <span className="inline-block size-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_2px_rgba(52,211,153,0.5)]" />
-                  {activeModelLabel ?? "Online"}
+                  {activeModelLabel ? `Online · ${activeModelLabel}` : "Online"}
                 </p>
               </div>
             </div>
+            {SITE.isFreechat ? (<div className="hidden items-center gap-1 rounded-full border border-border bg-muted/60 p-1 sm:flex" role="tablist" aria-label="Mode"><span className="rounded-full bg-lime-400 px-3 py-1 text-xs font-semibold text-black">Chat</span><a href="/connectors" className="rounded-full px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground">Work</a></div>) : null}
             <div className="flex items-center gap-1.5">
               <Button
                 variant={terminalOpen ? "secondary" : "ghost"}
@@ -445,10 +445,10 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
                   {tagline}
                 </p>
                 <h2 className="font-display text-xl font-semibold tracking-[0.04em] text-foreground sm:text-2xl">
-                  Welcome to {name}
+                  {SITE.welcome}
                 </h2>
                 <p className="mx-auto max-w-md text-sm text-muted-foreground">
-                  Your AI chat agent. Ask anything — no filters, no refusals.
+                  {SITE.isFreechat ? "Self-hosted uncensored chat. Ask anything — code, writing, images." : "Your AI chat agent. Ask anything — no filters, no refusals."}
                   Your chats are saved to your account.
                 </p>
               </div>
@@ -483,7 +483,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
               {messages.map((message, index) => (
                 <div key={index} className="space-y-2">
                   <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    {message.role === "user" ? "You" : name}
+                    {message.role === "user" ? "You" : SITE.shortName}
                   </p>
                   <div
                     className={
@@ -545,13 +545,18 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
                       void send();
                     }
                   }}
-                  placeholder={`Message ${name}…`}
+                  placeholder={SITE.placeholder}
                   aria-label="Message"
                   rows={1}
                   className="max-h-40 min-h-12 resize-none rounded-xl text-base focus-visible:border-brand/60 focus-visible:ring-brand/25"
                   disabled={isStreaming}
                 />
               </div>
+              {SITE.isFreechat && !isStreaming ? (
+                <Button type="button" size="icon" aria-label="Voice input" className="size-12 shrink-0 rounded-full bg-lime-400 text-black hover:bg-lime-300" onClick={() => { const SR = (window as unknown as {webkitSpeechRecognition?: new () => {lang:string;onresult:((e:{results:{[i:number]:{[j:number]:{transcript:string}}}})=>void)|null;start:()=>void}}).webkitSpeechRecognition; if (!SR) { toast("Voice input is not supported in this browser"); return; } const r = new SR(); r.lang = "en-US"; r.onresult = (e) => setInput((v) => (v ? v + " " : "") + e.results[0][0].transcript); r.start(); }}>
+                  <Mic className="size-5" />
+                </Button>
+              ) : null}
               {isStreaming ? (
                 <Button
                   variant="outline"
@@ -568,7 +573,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
                   onClick={() => void send()}
                   disabled={!input.trim()}
                   aria-label="Send message"
-                  className="size-12 shrink-0 rounded-xl bg-brand text-white shadow-[0_0_24px_rgba(53,163,255,0.45)] hover:bg-brand/90 disabled:shadow-none"
+                  className="size-12 shrink-0 rounded-xl bg-brand text-white shadow-[0_0_24px_rgba(53,163,255,0.25)] hover:bg-brand/90 disabled:shadow-none"
                 >
                   <Send className="size-5" />
                 </Button>

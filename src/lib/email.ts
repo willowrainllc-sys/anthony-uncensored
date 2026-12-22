@@ -1,3 +1,4 @@
+import { SITE } from "./branding";
 
 interface EmailInput {
   to: string;
@@ -19,7 +20,7 @@ function escapeHtml(value: string) {
 function buildHtml({ heading, body, url, action }: EmailInput) {
   const button =
     url && action
-      ? `<a href="${url}" style="display:inline-block;background:#111;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">${escapeHtml(action)}</a>
+      ? `<a href="${url}" style="display:inline-block;background:${SITE.isFreechat ? "#a3e635;color:#0a0a0a" : "#111;color:#fff"};padding:12px 20px;border-radius:8px;text-decoration:none">${escapeHtml(action)}</a>
          <p style="color:#888;font-size:12px;margin-top:24px">Or paste this link into your browser:<br/>${url}</p>`
       : "";
 
@@ -28,7 +29,7 @@ function buildHtml({ heading, body, url, action }: EmailInput) {
       <h1 style="font-size:20px;margin:0 0 12px">${escapeHtml(heading)}</h1>
       <p style="color:#444;line-height:1.5;margin:0 0 24px">${escapeHtml(body)}</p>
       ${button}
-    </div>
+    <p style="color:#888;font-size:12px;margin-top:32px">${SITE.name} · ${SITE.tagline}</p></div>
   `;
 }
 

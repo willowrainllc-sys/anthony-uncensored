@@ -101,8 +101,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f9ff" },
-    { media: "(prefers-color-scheme: dark)", color: "#05080f" },
+    { media: "(prefers-color-scheme: light)", color: SITE.isFreechat ? "#0a0a0a" : "#f6f9ff" },
+    { media: "(prefers-color-scheme: dark)", color: SITE.themeColor },
   ],
 };
 
@@ -115,7 +115,7 @@ const jsonLd = {
   description: SITE.description,
   applicationCategory: "UtilitiesApplication",
   operatingSystem: "Web, Android, iOS",
-  offers: { "@type": "Offer", price: "15.00", priceCurrency: "USD", description: "7-day free trial, card required, cancel in trial no charge, then $15.00/month" },
+  offers: { "@type": "Offer", price: "15.00", priceCurrency: "USD", description: "10 free chats + 15 free images/day, then $15.00/month unlimited, no trial" },
   image: `${siteUrl}/opengraph-image.png`,
   publisher: { "@type": "Organization", name: SITE.name, url: siteUrl },
 };
@@ -126,7 +126,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning data-brand={SITE.brand}>
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${orbitron.variable} ${allura.variable} antialiased`}
       >

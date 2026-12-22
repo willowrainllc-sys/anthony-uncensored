@@ -2,6 +2,15 @@ import { cn } from "@/lib/utils";
 import { SITE } from "@/lib/branding";
 
 export function LogoMark({ className }: { className?: string }) {
+  if (SITE.isFreechat) {
+    return (
+      <svg viewBox="0 0 64 64" role="img" aria-label="FreeChat logo" className={cn("shrink-0", className)} xmlns="http://www.w3.org/2000/svg">
+        <rect width="64" height="64" rx="16" fill="#a3e635" />
+        <path d="M18 22.5A6.5 6.5 0 0 1 24.5 16h15A6.5 6.5 0 0 1 46 22.5v11A6.5 6.5 0 0 1 39.5 40H30l-8.2 6.1A1.6 1.6 0 0 1 19 44.8V39.4A6.5 6.5 0 0 1 18 35.2Z" fill="#0a0a0a" />
+        <path d="M32 21.5l2.2 5.9 5.9 2.2-5.9 2.2-2.2 5.9-2.2-5.9-5.9-2.2 5.9-2.2Z" fill="#a3e635" />
+      </svg>
+    );
+  }
   return (
     <svg
       viewBox="0 0 64 64"
@@ -64,6 +73,14 @@ export function Wordmark({
   className?: string;
   compact?: boolean;
 }) {
+  if (SITE.isFreechat) {
+    return (
+      <span className={cn("flex flex-col items-start leading-tight", className)}>
+        <span className="text-[1.05em] font-semibold tracking-tight text-foreground">FreeChat <span className="text-lime-400">Uncensored</span></span>
+        {!compact ? <span className="text-[0.62em] text-muted-foreground">self-hosted · uncensored</span> : null}
+      </span>
+    );
+  }
   return (
     <span className={cn("flex flex-col items-start leading-none", className)}>
       <span className="font-display text-[1.55em] font-black tracking-[0.14em] text-chrome">

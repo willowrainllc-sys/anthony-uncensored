@@ -1,4 +1,5 @@
 "use client";
+import { BrandLockup } from "@/components/brand";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
@@ -16,6 +17,7 @@ export default function VerifyPage() {
   }
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-4 py-10">
+      <BrandLockup compact className="mb-4 text-sm" />
       <h1 className="font-display text-2xl font-bold">Verify you&apos;re 18+</h1>
       <p className="mt-3 text-sm text-muted-foreground">
         Age verification is handled by Persona. Your ID is checked by Persona, not stored by this app.

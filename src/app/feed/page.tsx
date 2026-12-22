@@ -1,4 +1,5 @@
 "use client";
+import { BrandLockup } from "@/components/brand";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Newspaper, Pencil, RefreshCw, MessageSquare, Plug, MonitorSmartphone, Settings } from "lucide-react";
@@ -34,6 +35,7 @@ export default function FeedPage(){
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4 pb-24 pt-8">
       <style>{`@keyframes feed-zoom{from{transform:scale(1)}to{transform:scale(1.12) translate(-1.5%,1.5%)}}`}</style>
+      <BrandLockup compact className="mb-4 text-sm" />
       <h1 className="font-display text-3xl font-bold">Feed</h1>
       <section className="mt-5 rounded-3xl bg-card p-5 shadow-sm ring-1 ring-border">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Your feed prompt</p>

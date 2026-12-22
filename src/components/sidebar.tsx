@@ -4,6 +4,7 @@ import { MessageSquarePlus, MessagesSquare, MonitorSmartphone, Newspaper, Trash2
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BrandLockup } from "@/components/brand";
+import { SITE } from "@/lib/branding";
 import WebAd from "@/components/web-ad";
 import { cn } from "@/lib/utils";
 import type { SessionSummary } from "@/lib/chat";
@@ -79,6 +80,7 @@ export function Sidebar({
           <a href="/feed" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
             <Newspaper className="size-4" /> Feed
           </a>
+          <a href="/connectors" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">Connectors</a>
           <a href="/remote" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
             <MonitorSmartphone className="size-4" /> Remote
           </a>
@@ -94,7 +96,7 @@ export function Sidebar({
             variant="secondary"
           >
             <MessageSquarePlus className="size-4" />
-            New chat
+            {SITE.isFreechat ? "+ New chat" : "New chat"}
           </Button>
         </div>
 
@@ -114,7 +116,7 @@ export function Sidebar({
               <div className="mx-2 rounded-lg border border-dashed px-3 py-6 text-center">
                 <MessagesSquare className="mx-auto mb-2 size-5 text-muted-foreground" />
                 <p className="text-xs text-muted-foreground">
-                  No saved chats yet. Send a message and it appears here.
+                  {SITE.isFreechat ? "No chats yet" : "No saved chats yet. Send a message and it appears here."}
                 </p>
               </div>
             ) : (
