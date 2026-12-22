@@ -5,6 +5,7 @@ import { Newspaper, Pencil, RefreshCw, MessageSquare, Plug, MonitorSmartphone, S
 import { toast } from "sonner";
 
 interface Card { id:string; title:string; body:string; link:string; source:string; publishedAt:string; topic:string }
+function stripHtml(s:string){return (s||"").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();}
 function ago(iso:string){const s=(Date.now()-Date.parse(iso))/1000;if(s<3600)return `${Math.max(1,Math.round(s/60))}m ago`;if(s<86400)return `${Math.round(s/3600)}h ago`;return `${Math.round(s/86400)}d ago`;}
 
 export default function FeedPage(){
@@ -65,10 +66,10 @@ export default function FeedPage(){
             <div aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted text-lg font-bold text-brand">{c.source.charAt(0).toUpperCase()}</div>
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-3">
-                <h2 className="text-lg font-semibold leading-snug">{c.title}</h2>
+                <h2 className="text-lg font-semibold leading-snug">{stripHtml(c.title)}</h2>
                 <time className="shrink-0 text-xs text-muted-foreground">{ago(c.publishedAt)}</time>
               </div>
-              {c.body?<p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{c.body}</p>:null}
+              {c.body?<p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{stripHtml(c.body)}</p>:null}
               <p className="mt-2 text-sm"><span className="text-muted-foreground">{c.source} · {c.topic} · </span>
                 <a href={c.link} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">Read source</a></p>
             </div>

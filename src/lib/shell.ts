@@ -1,103 +1,92 @@
 import "server-only";
-import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 
-const PWSH_PATH =
-  process.env.PWSH_PATH?.trim() || ["/usr/bin/pwsh","/usr/local/bin/pwsh","/home/user/.local/pwsh/pwsh","/tmp/pwsh/pwsh"].find(p=>fs.existsSync(p)) || "/usr/bin/pwsh";
-const WORKDIR_BASE = process.env.SHELL_WORKDIR?.trim() || "/tmp/uncensored-shell";
-function userWorkdir(userId="anon"){const safe=userId.replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,64);const dir=`${WORKDIR_BASE}/${safe}`;fs.mkdirSync(dir,{recursive:true});return dir;}
-const WORKDIR = userWorkdir();
-const IDLE_MS = 15 * 60 * 1000;
-const COMMAND_TIMEOUT_MS = 30_000;
-const MAX_OUTPUT_BYTES = 200_000;
-const SENTINEL = "__AU_DONE__";
-const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][AB012]/g;
+/**
+ * Stateless PowerShell execution for serverless hosts (Vercel).
+ *
+ * Why not a resident PTY: on Vercel every request can land on a different
+ * instance, so an in-memory session/polling design loses the process, its
+ * output buffer and its line state between requests (the live symptom was
+ * a banner, repeated "p" characters, no prompt and no echo).
+ *
+ * Instead each submitted line runs in a real, fresh PowerShell Core
+ * process (`pwsh -Command`) on the server. The terminal frontend echoes
+ * locally and renders the prompt itself, so typing never depends on a
+ * server round-trip. Session state that users expect to persist — the
+ * current directory and small files in the workspace — travels in a
+ * signed, httpOnly cookie: files are materialised into a per-request
+ * temp workspace before the command runs and captured back afterwards.
+ * That makes `Set-Content a.txt hi` followed by `Get-Content a.txt`
+ * work even when the two requests hit different instances.
+ */
 
-const HAS_PWSH = fs.existsSync(/*turbopackIgnore: true*/ PWSH_PATH);
+const PWSH_CANDIDATES = [
+  process.env.PWSH_PATH?.trim(),
+  "/usr/bin/pwsh",
+  "/usr/local/bin/pwsh",
+  "/tmp/pwsh/pwsh",
+].filter(Boolean) as string[];
 const PWSH_RUNTIME = "/tmp/pwsh/pwsh";
+const COMMAND_TIMEOUT_MS = 60_000;
+const MAX_OUTPUT_BYTES = 200_000;
+const MAX_STATE_FILES = 24;
+const MAX_STATE_BYTES = 2_600; // keep the signed cookie well under 4 KB
+export const SHELL_STATE_COOKIE = "au-shell-state";
+
 let pwshPromise: Promise<string> | null = null;
-/** Real PowerShell Core: use installed pwsh, else download official release to /tmp (cached per instance). */
+
+/** Real PowerShell Core: installed pwsh, else official release cached in /tmp. */
 export function ensurePwsh(): Promise<string> {
-  if (fs.existsSync(PWSH_PATH)) return Promise.resolve(PWSH_PATH);
-  if (fs.existsSync(PWSH_RUNTIME)) return Promise.resolve(PWSH_RUNTIME);
+  for (const candidate of PWSH_CANDIDATES) {
+    if (fs.existsSync(candidate)) return Promise.resolve(candidate);
+  }
   if (!pwshPromise) {
     pwshPromise = (async () => {
       const version = process.env.PWSH_VERSION?.trim() || "7.4.6";
       const url = `https://github.com/PowerShell/PowerShell/releases/download/v${version}/powershell-${version}-linux-x64.tar.gz`;
-      const res = await fetch(url);
-      if (!res.ok || !res.body) throw new Error(`PowerShell download failed (${res.status}).`);
-      fs.mkdirSync("/tmp/pwsh", { recursive: true });
-      const tarPath = "/tmp/pwsh.tar.gz";
+      const res = await fetch(url, { signal: AbortSignal.timeout(90_000) });
+      if (!res.ok) throw new Error(`PowerShell download failed (${res.status}).`);
+      const tmpDir = `/tmp/pwsh-dl-${crypto.randomBytes(6).toString("hex")}`;
+      fs.mkdirSync(tmpDir, { recursive: true });
+      const tarPath = `${tmpDir}.tar.gz`;
       fs.writeFileSync(tarPath, Buffer.from(await res.arrayBuffer()));
       await new Promise<void>((resolve, reject) =>
-        execFile("/bin/tar", ["-xzf", tarPath, "-C", "/tmp/pwsh"], (e) => (e ? reject(e) : resolve())),
+        execFile("/bin/tar", ["-xzf", tarPath, "-C", tmpDir], (e) =>
+          e ? reject(e) : resolve(),
+        ),
       );
+      fs.chmodSync(`${tmpDir}/pwsh`, 0o755);
+      fs.mkdirSync("/tmp/pwsh", { recursive: true });
+      try {
+        fs.renameSync(tmpDir, "/tmp/pwsh-installed");
+        fs.renameSync("/tmp/pwsh-installed/pwsh", PWSH_RUNTIME);
+        // Move the rest of the runtime alongside the binary.
+        for (const entry of fs.readdirSync("/tmp/pwsh-installed")) {
+          const dest = `/tmp/pwsh/${entry}`;
+          if (!fs.existsSync(dest)) fs.renameSync(`/tmp/pwsh-installed/${entry}`, dest);
+        }
+      } catch {
+        // Another instance/request won the race; use whatever landed.
+        if (!fs.existsSync(PWSH_RUNTIME)) {
+          // Fall back to this request's own extracted copy.
+          return `${tmpDir}/pwsh`;
+        }
+      }
       fs.chmodSync(PWSH_RUNTIME, 0o755);
       return PWSH_RUNTIME;
-    })().catch((e) => { pwshPromise = null; throw e; });
+    })().catch((e) => {
+      pwshPromise = null;
+      throw e;
+    });
   }
   return pwshPromise;
 }
 
-/** Which backend the terminal will use on this host. */
 export function shellCapability() {
-  return "pwsh" as const; // installed or downloaded on first use
-}
-
-function cleanOutput(raw: string) {
-  const text = raw.replace(ANSI, "").replace(/\r\n/g, "\n").replace(/\r/g, "");
-  return text.replace(/^\s*\n/, "").trimEnd();
-}
-
-/**
- * One-shot real PowerShell Core execution.
- */
-async function runOneShot(command: string): Promise<ShellResult> {
-  const pwsh = await ensurePwsh();
-  const startedAt = Date.now();
-  const child = spawn(/*turbopackIgnore: true*/ pwsh, ["-NoLogo","-NoProfile","-NonInteractive","-Command",command], { cwd: WORKDIR, env: { PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin", HOME: WORKDIR, NO_COLOR: "1", TERM: "dumb" } });
-
-  return new Promise<ShellResult>((resolve, reject) => {
-    let out = "";
-    let err = "";
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(
-        new Error(`Command timed out after ${COMMAND_TIMEOUT_MS / 1000}s.`),
-      );
-    }, COMMAND_TIMEOUT_MS);
-
-    child.stdout.on("data", (chunk: Buffer) => {
-      out += chunk.toString("utf8");
-      if (out.length > MAX_OUTPUT_BYTES * 2) out = out.slice(-MAX_OUTPUT_BYTES);
-    });
-    child.stderr.on("data", (chunk: Buffer) => {
-      err += chunk.toString("utf8");
-      if (err.length > MAX_OUTPUT_BYTES * 2) err = err.slice(-MAX_OUTPUT_BYTES);
-    });
-    child.on("error", (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      let text = cleanOutput(`${out}${err}`);
-      const bytes = Buffer.byteLength(text, "utf8");
-      let truncated = false;
-      if (bytes > MAX_OUTPUT_BYTES) {
-        text = `…output truncated to the last ${Math.round(MAX_OUTPUT_BYTES / 1000)} KB…\n${text.slice(-MAX_OUTPUT_BYTES)}`;
-        truncated = true;
-      }
-      resolve({
-        command,
-        output: text,
-        cwd: WORKDIR,
-        exitCode: code ?? 0,
-        truncated,
-        durationMs: Date.now() - startedAt,
-      });
-    });
-  });
+  return "pwsh" as const;
 }
 
 export interface ShellResult {
@@ -109,282 +98,227 @@ export interface ShellResult {
   durationMs: number;
 }
 
-interface Job {
-  id: number;
-  command: string;
-  resolve: (result: ShellResult) => void;
-  reject: (error: Error) => void;
-  timer: NodeJS.Timeout;
-  startedAt: number;
+export interface ShellState {
+  cwd: string; // relative to workspace root, "" = root
+  files: Record<string, string>; // relative path -> base64 content
 }
 
-class ShellSession {
-  readonly userId: string;
-  readonly startedAt = Date.now();
-  lastUsed = Date.now();
+function sign(payload: string) {
+  const secret = process.env.BETTER_AUTH_SECRET?.trim() || "dev-only";
+  return crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+}
 
-  private child: ChildProcessWithoutNullStreams | null = null;
-  private buffer = "";
-  private job: Job | null = null;
-  private seq = 0;
-  private exited = false;
+function ownerHash(userId: string) {
+  return crypto.createHash("sha256").update(userId).digest("hex").slice(0, 16);
+}
 
-  constructor(userId: string) {
-    this.userId = userId;
+function safeRel(p: string): string | null {
+  const norm = path.posix.normalize(p.replace(/\\/g, "/")).replace(/^\.\//, "");
+  if (!norm || norm === "." || norm.startsWith("../") || norm === ".." || path.posix.isAbsolute(norm)) return null;
+  if (norm.split("/").some((seg) => seg === ".." || seg === "")) return null;
+  return norm;
+}
+
+export function readShellState(cookieHeader: string | null, userId: string): ShellState {
+  const empty: ShellState = { cwd: "", files: {} };
+  const match = (cookieHeader ?? "").match(new RegExp(`(?:^|;\\s*)${SHELL_STATE_COOKIE}=([^;]+)`));
+  if (!match) return empty;
+  try {
+    const [payloadB, sig] = decodeURIComponent(match[1]).split(".");
+    const payload = Buffer.from(payloadB, "base64url").toString("utf8");
+    if (sig !== sign(payload)) return empty;
+    const data = JSON.parse(payload) as { o: string; cwd?: string; files?: Record<string, string> };
+    if (data.o !== ownerHash(userId)) return empty;
+    const files: Record<string, string> = {};
+    for (const [name, content] of Object.entries(data.files ?? {}).slice(0, MAX_STATE_FILES)) {
+      const rel = safeRel(name);
+      if (rel && typeof content === "string") files[rel] = content;
+    }
+    return { cwd: data.cwd ? (safeRel(data.cwd) ?? "") : "", files };
+  } catch {
+    return empty;
   }
+}
 
-  private async ensure(): Promise<ChildProcessWithoutNullStreams> {
-    if (this.child && !this.exited) return this.child;
-    const pwsh = await ensurePwsh();
+export function shellStateCookieValue(state: ShellState, userId: string) {
+  const payload = JSON.stringify({ o: ownerHash(userId), cwd: state.cwd, files: state.files });
+  const value = `${Buffer.from(payload).toString("base64url")}.${sign(payload)}`;
+  return `${SHELL_STATE_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`;
+}
+
+export function clearShellStateCookieValue() {
+  return `${SHELL_STATE_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+}
+
+export function displayCwd(state: ShellState) {
+  return state.cwd ? `~/${state.cwd}` : "~";
+}
+
+const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][AB012]/g;
+const MARKER = "__AU_STATE__";
+
+function captureFiles(root: string): Record<string, string> {
+  const files: Record<string, string> = {};
+  let total = 0;
+  const walk = (dir: string, rel: string) => {
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (Object.keys(files).length >= MAX_STATE_FILES) return;
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      const childPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(childPath, childRel);
+      else if (entry.isFile()) {
+        try {
+          const buf = fs.readFileSync(childPath);
+          const encoded = buf.toString("base64");
+          if (total + encoded.length > MAX_STATE_BYTES) continue;
+          total += encoded.length;
+          files[childRel] = encoded;
+        } catch { /* unreadable file: skip */ }
+      }
+    }
+  };
+  walk(root, "");
+  return files;
+}
+
+/**
+ * Run one command line in real PowerShell Core and return its output plus
+ * the updated persistent state (cwd + small workspace files).
+ */
+export async function runShellCommand(
+  userId: string,
+  command: string,
+  state: ShellState,
+): Promise<{ result: ShellResult; state: ShellState }> {
+  const pwsh = await ensurePwsh();
+  const startedAt = Date.now();
+  const root = `/tmp/uncensored-shell/${ownerHash(userId)}-${crypto.randomBytes(6).toString("hex")}`;
+  fs.mkdirSync(root, { recursive: true });
+  for (const [name, content] of Object.entries(state.files)) {
+    const dest = path.join(root, name);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, Buffer.from(content, "base64"));
+  }
+  const startCwd = state.cwd ? path.join(root, state.cwd) : root;
+  fs.mkdirSync(startCwd, { recursive: true });
+
+  // Wrapper: run the user's line, then emit a machine-readable marker with
+  // the final location so cwd changes (Set-Location / cd) persist.
+  const script = [
+    `$ErrorActionPreference = 'Continue'`,
+    `Set-Location -LiteralPath ${JSON.stringify(startCwd)}`,
+    `try {`,
+    command,
+    `} catch { Write-Host ($_ | Out-String) }`,
+    `$__auCode = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($?) { 0 } else { 1 }`,
+    `Write-Host "${MARKER}:$($__auCode):$($PWD.Path)"`,
+  ].join("\n");
+  const encoded = Buffer.from(script, "utf16le").toString("base64");
+
+  const { stdout, stderr, code } = await new Promise<{
+    stdout: string; stderr: string; code: number;
+  }>((resolve, reject) => {
     const child = spawn(
       /*turbopackIgnore: true*/ pwsh,
-      ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "-"],
+      ["-NoLogo", "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-EncodedCommand", encoded],
       {
-        cwd: WORKDIR,
+        cwd: startCwd,
         env: {
           PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin",
-          HOME: WORKDIR,
+          HOME: root,
           TERM: "dumb",
           NO_COLOR: "1",
           PSStyle: "PlainText",
+          POWERSHELL_TELEMETRY_OPTOUT: "1",
+          POWERSHELL_UPDATECHECK: "Off",
+          DOTNET_CLI_TELEMETRY_OPTOUT: "1",
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1",
         },
       },
     );
-    child.stdout.on("data", (chunk: Buffer) => this.onData(chunk));
-    child.stderr.on("data", (chunk: Buffer) => this.onData(chunk));
-    child.on("exit", () => {
-      this.exited = true;
-      this.rejectJob(new Error("The PowerShell session ended."));
+    let out = "";
+    let err = "";
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error(`Command timed out after ${COMMAND_TIMEOUT_MS / 1000}s.`));
+    }, COMMAND_TIMEOUT_MS);
+    child.stdout.on("data", (chunk: Buffer) => {
+      out += chunk.toString("utf8");
+      if (out.length > MAX_OUTPUT_BYTES * 2) out = out.slice(-MAX_OUTPUT_BYTES);
     });
-    child.on("error", (error) => {
-      this.exited = true;
-      this.rejectJob(new Error(error.message));
+    child.stderr.on("data", (chunk: Buffer) => {
+      err += chunk.toString("utf8");
+      if (err.length > MAX_OUTPUT_BYTES * 2) err = err.slice(-MAX_OUTPUT_BYTES);
     });
-    this.child = child;
-    return child;
-  }
-
-  private rejectJob(error: Error) {
-    if (!this.job) return;
-    clearTimeout(this.job.timer);
-    this.job.reject(error);
-    this.job = null;
-  }
-
-  private onData(chunk: Buffer) {
-    this.buffer += chunk.toString("utf8");
-    if (this.buffer.length > MAX_OUTPUT_BYTES * 2) {
-      this.buffer = this.buffer.slice(-MAX_OUTPUT_BYTES);
-    }
-    const job = this.job;
-    if (!job) return;
-
-    const pattern = new RegExp(`${SENTINEL}:${job.id}:(ok|fail):(.*)`);
-    const match = pattern.exec(this.buffer);
-    if (!match) return;
-
-    const index = match.index;
-    const rawOutput = this.buffer.slice(0, index);
-    this.buffer = this.buffer.slice(index + match[0].length);
-
-    clearTimeout(job.timer);
-    this.job = null;
-
-    const clean = this.clean(rawOutput);
-    job.resolve({
-      command: job.command,
-      output: clean.text,
-      cwd: (match[2] ?? "").trim() || WORKDIR,
-      exitCode: match[1] === "ok" ? 0 : 1,
-      truncated: clean.truncated,
-      durationMs: Date.now() - job.startedAt,
+    child.on("error", (error) => { clearTimeout(timer); reject(error); });
+    child.on("close", (exitCode) => {
+      clearTimeout(timer);
+      resolve({ stdout: out, stderr: err, code: exitCode ?? 0 });
     });
+  }).finally(() => {
+    // State is captured below before cleanup; keep root until then.
+  });
+
+  let exitCode = code;
+  let cwdRel = state.cwd;
+  let output = stdout;
+  const markerMatch = output.match(new RegExp(`${MARKER}:(\\d+):([^\\r\\n]*)\\s*$`));
+  if (markerMatch) {
+    exitCode = Number(markerMatch[1]) || 0;
+    const finalPath = markerMatch[2].trim();
+    const rel = path.relative(root, finalPath);
+    cwdRel = rel && !rel.startsWith("..") ? (safeRel(rel) ?? "") : "";
+    output = output.slice(0, markerMatch.index);
+  }
+  if (stderr.trim()) output = output ? `${output.replace(/\s+$/, "")}\n${stderr}` : stderr;
+  output = output.replace(ANSI, "").replace(/\r\n/g, "\n").replace(/\r/g, "").replace(/\s+$/, "");
+
+  const nextState: ShellState = { cwd: cwdRel, files: captureFiles(root) };
+  fs.rmSync(root, { recursive: true, force: true });
+
+  let truncated = false;
+  if (Buffer.byteLength(output, "utf8") > MAX_OUTPUT_BYTES) {
+    output = `…output truncated to the last ${Math.round(MAX_OUTPUT_BYTES / 1000)} KB…\n${output.slice(-MAX_OUTPUT_BYTES)}`;
+    truncated = true;
   }
 
-  private clean(raw: string) {
-    let text = raw.replace(ANSI, "").replace(/\r\n/g, "\n").replace(/\r/g, "");
-    text = text.replace(/^\s*\n/, "");
-    const bytes = Buffer.byteLength(text, "utf8");
-    if (bytes <= MAX_OUTPUT_BYTES) return { text, truncated: false };
-    const clipped = text.slice(-MAX_OUTPUT_BYTES);
-    return {
-      text: `…output truncated to the last ${Math.round(MAX_OUTPUT_BYTES / 1000)} KB…\n${clipped}`,
-      truncated: true,
-    };
-  }
-
-  async run(command: string): Promise<ShellResult> {
-    if (this.job) {
-      return Promise.reject(
-        new Error("A command is still running. Wait for it or stop it first."),
-      );
-    }
-    const child = await this.ensure();
-    if (this.exited) {
-      return Promise.reject(new Error("The PowerShell session is not running."));
-    }
-
-    this.lastUsed = Date.now();
-    this.seq += 1;
-    const id = this.seq;
-
-    return new Promise<ShellResult>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.job = null;
-        this.restart();
-        reject(
-          new Error(
-            `Command timed out after ${COMMAND_TIMEOUT_MS / 1000}s and the session restarted.`,
-          ),
-        );
-      }, COMMAND_TIMEOUT_MS);
-
-      this.job = {
-        id,
-        command,
-        resolve,
-        reject,
-        timer,
-        startedAt: Date.now(),
-      };
-
-      try {
-        child.stdin.write(`${command}\n`);
-        child.stdin.write(
-          `Write-Host "${SENTINEL}:${id}:$(if($?){'ok'}else{'fail'}):$($PWD.Path)"\n`,
-        );
-      } catch (error) {
-        clearTimeout(timer);
-        this.job = null;
-        reject(new Error((error as Error).message));
-      }
-    });
-  }
-
-  interrupt() {
-    if (!this.child || this.exited) return;
-    this.restart();
-  }
-
-  restart() {
-    if (this.job) {
-      clearTimeout(this.job.timer);
-      this.job.reject(new Error("Session restarted."));
-      this.job = null;
-    }
-    this.buffer = "";
-    this.exited = true;
-    this.child?.kill("SIGKILL");
-    this.child = null;
-  }
-
-  isIdle() {
-    return !this.job && Date.now() - this.lastUsed > IDLE_MS;
-  }
-
-  get busy() {
-    return this.job !== null;
-  }
-}
-
-const globalShells = globalThis as unknown as {
-  __auShells?: Map<string, ShellSession>;
-};
-
-const shells: Map<string, ShellSession> =
-  globalShells.__auShells ?? new Map<string, ShellSession>();
-globalShells.__auShells = shells;
-
-function prune() {
-  for (const [userId, session] of shells) {
-    if (session.isIdle()) {
-      session.restart();
-      shells.delete(userId);
-    }
-  }
-}
-
-export function getShell(userId: string) {
-  prune();
-  let session = shells.get(userId);
-  if (!session) {
-    session = new ShellSession(userId);
-    shells.set(userId, session);
-  }
-  return session;
-}
-
-export function resetShell(userId: string) {
-  const session = shells.get(userId);
-  if (!session) return false;
-  session.restart();
-  shells.delete(userId);
-  return true;
-}
-
-export function shellStatus(userId: string) {
-  const session = shells.get(userId);
-  const capability = shellCapability();
   return {
-    installed: capability !== "none",
-    backend: capability,
-    running: Boolean(session),
-    busy: session?.busy ?? false,
-    workdir: WORKDIR,
+    result: {
+      command,
+      output,
+      cwd: displayCwd(nextState),
+      exitCode,
+      truncated,
+      durationMs: Date.now() - startedAt,
+    },
+    state: nextState,
   };
 }
 
-/** Raw interactive session for xterm.js: resident pwsh with server-side line
- * discipline (echo, backspace, prompt) since pwsh over pipes has no TTY. */
-interface PtySession { child: ChildProcessWithoutNullStreams; buffer: string; seq: number; cols: number; rows: number; line: string; workdir: string; }
-const ptySessions = new Map<string, PtySession>();
-function ptyPush(s: PtySession, text: string) {
-  s.buffer += text; s.seq += text.length;
-  if (s.buffer.length > 200000) s.buffer = s.buffer.slice(-200000);
+export function shellStatus(userId: string, state?: ShellState) {
+  return {
+    installed: true,
+    backend: shellCapability(),
+    mode: "stateless" as const,
+    running: true,
+    busy: false,
+    workdir: "~",
+    cwd: state ? displayCwd(state) : "~",
+    user: ownerHash(userId),
+  };
 }
-export async function ensurePty(userId: string): Promise<PtySession> {
-  let s = ptySessions.get(userId);
-  if (s && !s.child.killed && s.child.exitCode === null) return s;
-  const pwsh = await ensurePwsh();
-  const workdir = userWorkdir(userId);
-  const child = spawn(/*turbopackIgnore: true*/ pwsh, ["-NoLogo", "-NoProfile", "-NoExit", "-Command", "-"], {
-    cwd: workdir,
-    env: { PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin", HOME: workdir, TERM: "xterm-256color", NO_COLOR: "1", PSStyle: "PlainText" },
-  });
-  s = { child, buffer: "", seq: 0, cols: 80, rows: 24, line: "", workdir };
-  const sess = s;
-  child.stdout.on("data", (c: Buffer) => ptyPush(sess, c.toString("utf8").replace(/\n/g, "\r\n")));
-  child.stderr.on("data", (c: Buffer) => ptyPush(sess, c.toString("utf8").replace(/\n/g, "\r\n")));
-  child.on("exit", () => { if (ptySessions.get(userId) === sess) ptySessions.delete(userId); });
-  ptySessions.set(userId, s);
-  ptyPush(s, `PS ${workdir}> `);
-  return s;
+
+// Back-compat shims for older callers: no resident session exists anymore.
+export function getShell(userId: string) {
+  return {
+    async run(command: string): Promise<ShellResult> {
+      const { result } = await runShellCommand(userId, command, { cwd: "", files: {} });
+      return result;
+    },
+  };
 }
-export async function ptyWrite(userId: string, data: string) {
-  const s = await ensurePty(userId);
-  for (const ch of data) {
-    if (ch === "\x03") { s.line = ""; ptyPush(s, "^C\r\n" + `PS ${s.workdir}> `); }
-    else if (ch === "\r" || ch === "\n") {
-      const cmd = s.line; s.line = ""; ptyPush(s, "\r\n");
-      if (cmd.trim()) {
-        s.child.stdin.write(cmd + "\n");
-        s.child.stdin.write('[Console]::Write("PS $($PWD.Path)> ")\n');
-      } else ptyPush(s, `PS ${s.workdir}> `);
-    }
-    else if (ch === "\x7f" || ch === "\b") {
-      if (s.line.length) { s.line = s.line.slice(0, -1); ptyPush(s, "\b \b"); }
-    }
-    else if (ch >= " ") { s.line += ch; ptyPush(s, ch); }
-  }
-}
-export function ptyRead(userId: string, since: number) {
-  const s = ptySessions.get(userId);
-  if (!s) return { output: "", seq: 0 };
-  const start = Math.max(0, s.buffer.length - (s.seq - since));
-  return { output: since === 0 ? s.buffer : s.buffer.slice(start), seq: s.seq };
-}
-export function ptyResize(userId: string, cols: number, rows: number) {
-  const s = ptySessions.get(userId);
-  if (s) { s.cols = cols; s.rows = rows; }
-  return { cols, rows };
+export function resetShell(_userId: string) {
+  return true;
 }

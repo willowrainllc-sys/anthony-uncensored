@@ -156,7 +156,16 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
   const [paywalled, setPaywalled] = useState(false);
   const [freeRemaining, setFreeRemaining] = useState<number | null>(null);
   const [freeImages, setFreeImages] = useState<number | null>(null);
-  useEffect(() => { fetch("/api/quota", { headers: { "x-timezone": Intl.DateTimeFormat().resolvedOptions().timeZone } }).then(r => r.ok ? r.json() : null).then(d => { if (d) { setFreeRemaining(d.remaining); setFreeImages(d.imagesRemaining); } }).catch(() => {}); }, [messages.length]);
+  const refreshQuota = useCallback(async () => {
+    try {
+      const r = await fetch("/api/quota", { cache: "no-store", headers: { "x-timezone": Intl.DateTimeFormat().resolvedOptions().timeZone } });
+      if (!r.ok) return;
+      const d = await r.json();
+      setFreeRemaining(d.remaining);
+      setFreeImages(d.imagesRemaining);
+    } catch {}
+  }, []);
+  useEffect(() => { void refreshQuota(); }, [refreshQuota]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -329,6 +338,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
       }
 
       void refreshSessions();
+      void refreshQuota();
     } catch (streamError) {
       if ((streamError as Error).name === "AbortError") {
         setError("Generation stopped.");
@@ -344,8 +354,11 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
     } finally {
       setIsStreaming(false);
       abortRef.current = null;
+      // Quota cookie is set by the chat response; re-read it now that the
+      // response has finished so the counter updates without a reload.
+      void refreshQuota();
     }
-  }, [activeId, input, isStreaming, messages, refreshSessions, modelId]);
+  }, [activeId, input, isStreaming, messages, refreshSessions, refreshQuota, modelId]);
 
   const stop = () => {
     abortRef.current?.abort();

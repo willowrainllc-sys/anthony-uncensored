@@ -28,7 +28,23 @@ function topics(prompt:string, custom:string): string[] {
   const top=[...freq.entries()].sort((a,b)=>b[1]-a[1]).map(([w])=>w).slice(0,4);
   return top.length?top:["technology","ai","business"];
 }
-function decode(s:string){return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/<[^>]+>/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/\s+/g," ").trim();}
+function decode(s:string){
+  let text=s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1");
+  // Decode entities BEFORE stripping tags, repeatedly: feed bodies often
+  // arrive as &lt;div&gt;... or double-encoded, and decoding after the
+  // strip would resurrect raw HTML into the card text.
+  for(let i=0;i<3;i++){
+    const next=text.replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">")
+      .replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&nbsp;/g," ")
+      .replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n)))
+      .replace(/&#x([0-9a-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16)));
+    if(next===text) break; text=next;
+  }
+  return text.replace(/<script[\s\S]*?<\/script>/gi," ")
+    .replace(/<style[\s\S]*?<\/style>/gi," ")
+    .replace(/<[^>]+>/g," ")
+    .replace(/\s+/g," ").trim();
+}
 function tag(block:string,name:string){const m=block.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`,"i"));return m?decode(m[1]):"";}
 async function fetchRss(url:string, topic:string): Promise<FeedCard[]> {
   try {
