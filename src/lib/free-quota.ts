@@ -1,8 +1,8 @@
 import "server-only";
 import crypto from "crypto";
 
-/** Freemium: 10 free chats/day (configurable), then $15/month unlimited. No trial. */
-export const FREE_IMAGES_PER_DAY = Math.max(1, Number(process.env.FREE_IMAGES_PER_DAY || 15) || 15);
+/** Freemium: 10 free chats/day + 5 free images/day (configurable), then $15/month unlimited. No trial. */
+export const FREE_IMAGES_PER_DAY = Math.max(1, Number(process.env.FREE_IMAGES_PER_DAY || 5) || 5);
 export const FREE_CHATS_PER_DAY = Math.max(
   1,
   Number(process.env.FREE_CHATS_PER_DAY || 10) || 10,

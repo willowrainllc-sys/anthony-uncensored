@@ -115,7 +115,7 @@ const jsonLd = {
   description: SITE.description,
   applicationCategory: "UtilitiesApplication",
   operatingSystem: "Web, Android, iOS",
-  offers: { "@type": "Offer", price: "15.00", priceCurrency: "USD", description: "10 free chats + 15 free images/day, then $15.00/month unlimited, no trial" },
+  offers: { "@type": "Offer", price: "15.00", priceCurrency: "USD", description: "10 free chats + 5 free images/day, then $15.00/month unlimited, no trial" },
   image: `${siteUrl}/opengraph-image.png`,
   publisher: { "@type": "Organization", name: SITE.name, url: siteUrl },
 };

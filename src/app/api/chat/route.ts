@@ -354,7 +354,7 @@ export async function POST(request: NextRequest) {
 
   if (mediaKind) {
     if (mediaKind === "image" && !subscribed && quota.imagesRemaining <= 0) {
-      return Response.json({ error: "You used your 15 free images today. Upgrade to Pro for unlimited, or come back after midnight.", code: "FREE_IMAGE_LIMIT", quota }, { status: 402 });
+      return Response.json({ error: "You used your 5 free images today. Upgrade to Pro for unlimited, or come back after midnight.", code: "FREE_IMAGE_LIMIT", quota }, { status: 402 });
     }
     const chosenImage =
       chosen?.modality === "image"

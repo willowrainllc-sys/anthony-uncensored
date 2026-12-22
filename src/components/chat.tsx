@@ -653,7 +653,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="upgrade-title">
           <div className="w-full max-w-sm rounded-2xl border border-brand/30 bg-card p-6 text-center shadow-2xl">
             <p id="upgrade-title" className="text-lg font-semibold text-foreground">
-              {paywalled === "image" ? "You used your 15 free images today" : "You used your 10 free chats today"}
+              {paywalled === "image" ? "You used your 5 free images today" : "You used your 10 free chats today"}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               Upgrade to Pro for unlimited chats and images — $15/month, no trial. Or come back after midnight.

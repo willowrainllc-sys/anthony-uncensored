@@ -71,7 +71,7 @@ export default async function BillingPage({
             {billing.reason === "subscribed" ? (
               <Badge>Pro</Badge>
             ) : billing.reason === "trial" ? (
-              <Badge variant="secondary">Free · 10 chats + 15 images/day</Badge>
+              <Badge variant="secondary">Free · 10 chats + 5 images/day</Badge>
             ) : (
               <Badge variant="outline">Free</Badge>
             )}
@@ -85,12 +85,12 @@ export default async function BillingPage({
             </p>
           ) : billing.reason === "trial" ? (
             <p className="mt-3 text-sm text-muted-foreground">
-              Free plan: 10 chats/day + 15 images/day, resets midnight your timezone
+              Free plan: 10 chats/day + 5 images/day, resets midnight your timezone
               {trialEnds ? <> (ends {trialEnds})</> : null}. Upgrade for unlimited chats at {price}/month. No trial, cancel anytime.
             </p>
           ) : (
             <p className="mt-3 text-sm text-muted-foreground">
-              Free plan: 10 chats/day + 15 images/day. Upgrade for unlimited chat, code and images.
+              Free plan: 10 chats/day + 5 images/day. Upgrade for unlimited chat, code and images.
             </p>
           )}
 
