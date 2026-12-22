@@ -178,15 +178,15 @@ export function AuthForm({
   }, [mode]);
 
   const titles: Record<Mode, string> = {
-    "sign-in": `Sign in to ${appName}`,
-    "sign-up": "Create Account",
+    "sign-in": appName,
+    "sign-up": appName,
     "forgot-password": "Reset your password",
     "reset-password": "Choose a new password",
   };
 
   const subtitles: Record<Mode, string> = {
-    "sign-in": "Welcome back. Your chats are waiting.",
-    "sign-up": "Get started quickly.",
+    "sign-in": "Sign in to continue. Your chats are waiting.",
+    "sign-up": "Create your account to get started.",
     "forgot-password": "Enter your email and we'll send a reset link.",
     "reset-password": "Pick a new password for your account.",
   };

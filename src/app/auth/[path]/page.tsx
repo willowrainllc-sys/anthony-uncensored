@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { getEnabledProviders } from "@/lib/providers";
-import { getSystemConfig } from "@/lib/system";
+import { SITE } from "@/lib/branding";
 import { AuthForm } from "@/components/auth-form";
 
 const MODES = ["sign-in", "sign-up", "forgot-password", "reset-password"] as const;
@@ -27,7 +27,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { path } = await params;
   if (!isMode(path)) return {};
-  const appName = getSystemConfig().name;
+  const appName = SITE.name;
   const title = MODE_TITLES[path];
   return {
     title,
@@ -61,7 +61,7 @@ export default async function AuthPage({
     <AuthForm
       mode={path}
       token={token}
-      appName={getSystemConfig().name}
+      appName={SITE.name}
       emailConfigured={Boolean(process.env.RESEND_API_KEY)}
       providers={getEnabledProviders()}
     />
