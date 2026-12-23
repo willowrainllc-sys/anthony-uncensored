@@ -81,6 +81,21 @@ export function resolveChatTarget(model: ModelOption): ChatTarget {
     };
   }
 
+  if (model.provider === "openuncensored") {
+    const apiKey = envValue("OPENUNCENSORED_API_KEY");
+    if (!apiKey) {
+      throw new ModelUnavailableError(
+        `${model.label} runs on OpenUncensored. Add OPENUNCENSORED_API_KEY to the environment.`,
+        "MODEL_NEEDS_KEY",
+      );
+    }
+    return {
+      baseUrl: envValue("OPENUNCENSORED_BASE_URL") || "https://api.openuncensored.com/v1",
+      apiKey,
+      model: envValue("OPENUNCENSORED_MODEL") || model.id,
+    };
+  }
+
   if (model.provider === "chutes") {
     const apiKey = envValue("CHUTES_API_KEY");
     if (!apiKey) {

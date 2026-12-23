@@ -154,13 +154,16 @@ const FREE_MODELS = [
   "deepseek",
 ];
 
-const FREE_PROVIDERS: { url: string; model: string }[] = [
-  { url: "https://ai-gateway.kilo.ai/api/v1/chat/completions", model: "kilo-auto/free" },
-  { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "DeepSeek-V4.1-Flash-1017" },
-  { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "gpt-oss-120b" },
-  { url: "https://api.llm7.io/v1/chat/completions", model: "gpt-oss:20b" },
-  { url: "https://keylessai.thryx.workers.dev/v1/chat/completions", model: "gpt-4o-mini" },
-  { url: "https://text.pollinations.ai/openai", model: "openai-fast" },
+// Honest fallback only when DeepSeek V4.1 Flash Uncensored (Auto #1) is
+// unavailable: stock DeepSeek V4.1 Flash first, then other free providers.
+// The answering model is disclosed in the session event, never relabeled.
+const FREE_PROVIDERS: { url: string; model: string; label: string }[] = [
+  { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "DeepSeek-V4.1-Flash-1017", label: "Fallback · OVH DeepSeek-V4.1-Flash-1017 (stock)" },
+  { url: "https://ai-gateway.kilo.ai/api/v1/chat/completions", model: "kilo-auto/free", label: "Fallback · Kilo kilo-auto/free" },
+  { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "gpt-oss-120b", label: "Fallback · gpt-oss-120b" },
+  { url: "https://api.llm7.io/v1/chat/completions", model: "gpt-oss:20b", label: "Fallback · gpt-oss:20b" },
+  { url: "https://keylessai.thryx.workers.dev/v1/chat/completions", model: "gpt-4o-mini", label: "Fallback · gpt-4o-mini" },
+  { url: "https://text.pollinations.ai/openai", model: "openai-fast", label: "Fallback · openai-fast" },
 ];
 
 async function fetchOpenAiAnswer(
@@ -189,11 +192,11 @@ async function fetchOpenAiAnswer(
   return text;
 }
 
-async function fetchFreeAnswer(messages: ChatMessage[]): Promise<string> {
+async function fetchFreeAnswer(messages: ChatMessage[]): Promise<{ answer: string; label: string }> {
   const errors: string[] = [];
   for (const provider of FREE_PROVIDERS) {
     try {
-      return await fetchOpenAiAnswer(provider.url, provider.model, messages);
+      return { answer: await fetchOpenAiAnswer(provider.url, provider.model, messages), label: provider.label };
     } catch (error) {
       errors.push((error as Error).message);
     }
@@ -542,11 +545,11 @@ export async function POST(request: NextRequest) {
 
   if (!providerTarget && chatModel.provider === "free") {
     try {
-      const answer = await fetchFreeAnswer(messages);
+      const { answer, label } = await fetchFreeAnswer(messages);
       return withQuota(streamTextAnswer(
         answer,
         persistedSessionId,
-        chatModel.label,
+        label,
         (message) => store.append(persistedSessionId, message),
       ));
     } catch (error) {
@@ -567,11 +570,11 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const e = error as ModelUnavailableError;
     try {
-      const answer = await fetchFreeAnswer(messages);
+      const { answer, label } = await fetchFreeAnswer(messages);
       return withQuota(streamTextAnswer(
         answer,
         persistedSessionId,
-        "Free public chat",
+        label,
         (message) => store.append(persistedSessionId, message),
       ));
     } catch (error) {
@@ -622,11 +625,11 @@ export async function POST(request: NextRequest) {
     const upstreamStatus = upstream.status;
     const detail = upstream.ok ? "empty body" : await upstreamDetail(upstream);
     try {
-      const answer = await fetchFreeAnswer(messages);
+      const { answer, label } = await fetchFreeAnswer(messages);
       return withQuota(streamTextAnswer(
         answer,
         persistedSessionId,
-        "Free public chat",
+        label,
         (message) => store.append(persistedSessionId, message),
       ));
     } catch (error) {

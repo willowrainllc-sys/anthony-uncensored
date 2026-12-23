@@ -10,6 +10,7 @@ export type ModelModality = "chat" | "image" | "video";
 /** Where a model actually runs. */
 export type ModelProvider =
   | "ideavo"
+  | "openuncensored"
   | "chutes"
   | "openrouter"
   | "huggingface"
@@ -45,12 +46,21 @@ export const AUTO_MODEL: ModelOption = {
   label: "Auto",
   modality: "chat",
   provider: "local",
-  blurb: "Picks the best available model for each message.",
+  blurb: "DeepSeek V4.1 Flash Uncensored first; honest fallback only if unavailable.",
   status: "ready",
   auto: true,
 };
 
 export const MODEL_CATALOG: readonly ModelDefinition[] = [
+  // --- Chat: Auto #1 ------------------------------------------------------
+  {
+    id: "deepseek-v4.1-flash-1214-uncensored",
+    label: "DeepSeek V4.1 Flash 1214 Uncensored",
+    modality: "chat",
+    provider: "openuncensored",
+    blurb: "Auto #1. Abliterated DeepSeek V4.1 Flash 1214, 1M context. Runs on OpenUncensored.",
+    tag: "uncensored",
+  },
   // --- Chat -------------------------------------------------------------
   {
     id: "free/public-chat",
