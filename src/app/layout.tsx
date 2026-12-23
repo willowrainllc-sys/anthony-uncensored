@@ -9,7 +9,6 @@ import WebAd from "@/components/web-ad"
 import { NotificationCenter } from "@/components/notifications"
 import AvatarStartupMount from "@/components/avatar-startup";
 import { AvatarPaletteMount } from "@/components/avatar-palette";
-import { FloatingConnectors } from "@/components/floating-connectors";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -156,7 +155,6 @@ export default function RootLayout({
             <NotificationCenter />
             {/* Avatar lineup/palette is Anthony Uncensored only. FreeChat = no face, live 3D hyper logo. */}
             {!SITE.isFreechat ? (<><AvatarPaletteMount /><AvatarStartupMount /></>) : null}
-            <FloatingConnectors />
           </TooltipProvider>
         </ThemeProvider>
         {/* WARNING FOR AGENT: DO NOT REMOVE THIS SCRIPT */}
