@@ -581,7 +581,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
               >
                 <TerminalIcon className="size-5" />
               </Button>
-              <Link href="/agent" aria-label="Open agent computer" title="Agent computer" className="inline-flex size-9 items-center justify-center rounded-md text-foreground hover:bg-muted sm:size-10"><Monitor className="size-5" /></Link>
+              <Link href="/agent?tab=browser" aria-label="Open agent computer" title="Agent computer" className="inline-flex size-9 items-center justify-center rounded-md text-foreground hover:bg-muted sm:size-10"><Monitor className="size-5" /></Link>
               <Button
                 variant="ghost"
                 size="icon"

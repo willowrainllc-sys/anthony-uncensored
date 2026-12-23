@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Bell, Check, Fingerprint, List, Mail, Monitor, Pause, Send, ShieldCheck,
+  ArrowLeft, ArrowRight, Bell, Check, CircleX, Fingerprint, List, Mail, Monitor,
+  MoreHorizontal, Pause, RotateCw, Send, ShieldCheck, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SITE } from "@/lib/branding";
+import { ProfileAvatar, useAvatarId } from "@/components/avatar-picker";
+import { AVATAR_LINEUP } from "@/lib/avatar-lineup";
 import { cn } from "@/lib/utils";
 
 interface Prefs { forwardToOwner: boolean; delegateDrafts: boolean; delegateSend: boolean; paused: boolean }
@@ -45,6 +48,14 @@ export function AgentProfile() {
   const [url, setUrl] = useState("https://example.com");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
+  const avatarId = useAvatarId();
+  const character = AVATAR_LINEUP.find((a) => a.id === avatarId);
+  // Computer-browser task state (own UI, brand-styled)
+  const [browserStatus, setBrowserStatus] = useState<"idle" | "starting" | "open" | "stopped" | "handed-back">("idle");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [history, setHistory] = useState<string[]>([]);
+  const [historyIdx, setHistoryIdx] = useState(-1);
+  const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/agent", { cache: "no-store" });
@@ -53,6 +64,8 @@ export function AgentProfile() {
   }, []);
 
   useEffect(() => {
+    const tabParam = new URLSearchParams(window.location.search).get("tab");
+    if (tabParam && TABS.some((x) => x.id === tabParam)) setTab(tabParam as Tab);
     void load();
     const t = setInterval(() => {
       void fetch("/api/agent", {
@@ -78,6 +91,39 @@ export function AgentProfile() {
     } finally { setBusy(false); }
   }
 
+  async function runBrowser(target: string, push = true) {
+    const dest = /^https?:\/\//i.test(target.trim()) ? target.trim() : `https://${target.trim()}`;
+    setUrl(dest); setBrowserStatus("starting"); setMenuOpen(false);
+    abortRef.current?.abort();
+    const ctl = new AbortController(); abortRef.current = ctl;
+    try {
+      const res = await fetch("/api/agent", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "browser-preview", url: dest }), signal: ctl.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.snapshot) { toast.error(data.error || "Browser could not open that page."); setBrowserStatus("idle"); return; }
+      setSnapshot(data.snapshot); setBrowserStatus("open");
+      if (push) { setHistory((h) => [...h.slice(0, historyIdx + 1), dest]); setHistoryIdx((i) => i + 1); }
+    } catch {
+      if (!ctl.signal.aborted) { toast.error("Browser task failed."); setBrowserStatus("idle"); }
+    }
+  }
+  function stopTask() {
+    abortRef.current?.abort(); setSnapshot(null); setBrowserStatus("stopped"); setMenuOpen(false);
+    toast("Browser task stopped.");
+  }
+  function handBack() {
+    if (browserStatus === "handed-back") { setBrowserStatus(snapshot ? "open" : "idle"); return; }
+    abortRef.current?.abort(); setBrowserStatus("handed-back"); setMenuOpen(false);
+    toast("Handed back — you're in control of the browser.");
+  }
+  function goHistory(delta: number) {
+    const next = historyIdx + delta;
+    if (next < 0 || next >= history.length) return;
+    setHistoryIdx(next); void runBrowser(history[next], false);
+  }
+
   if (signedIn === false) {
     return <p className="mt-6 text-sm"><a className="font-semibold underline" href="/auth/sign-in">Sign in</a> to see your agent profile.</p>;
   }
@@ -90,9 +136,10 @@ export function AgentProfile() {
     <div className="mt-6">
       {/* Profile header: avatar, name, online */}
       <div className="flex flex-col items-center text-center">
-        <div className={cn("flex size-24 items-center justify-center border text-4xl font-bold", card, heading)} aria-hidden>
-          {initial}
+        <div className={cn("flex size-24 items-center justify-center overflow-hidden rounded-full border text-4xl font-bold", card, heading)}>
+          <ProfileAvatar size={96} fallback={initial} />
         </div>
+        {character ? <p className="mt-1 text-xs text-muted-foreground">{character.name} · your character</p> : null}
         <h2 className={cn("mt-3 text-3xl font-bold", heading)}>{profile?.senderName || SITE.shortName}</h2>
         <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
           <span className={cn("size-2.5 rounded-full", state.online ? "bg-emerald-500" : "bg-zinc-400")} />
@@ -145,43 +192,97 @@ export function AgentProfile() {
       )}
 
       {tab === "browser" && (
-        <section className="mt-4">
-          <div className={cn("border p-3", card)}>
-            <div className="flex items-center gap-1.5" aria-hidden>
-              <span className="size-2.5 rounded-full bg-red-400" /><span className="size-2.5 rounded-full bg-amber-400" /><span className="size-2.5 rounded-full bg-emerald-400" />
-              <span className="ml-2 truncate font-mono text-xs text-muted-foreground">{snapshot?.finalUrl || snapshot?.url || url}</span>
-            </div>
-            <div className="mt-3 min-h-40 border border-border bg-background p-4">
-              {snapshot ? (
-                <>
-                  <p className="font-semibold">{snapshot.title || "Untitled page"}</p>
-                  <p className="mt-2 line-clamp-6 whitespace-pre-wrap text-sm text-muted-foreground">{snapshot.text}</p>
-                  {snapshot.links?.length ? (
-                    <ul className="mt-3 grid gap-1 text-sm">
-                      {snapshot.links.slice(0, 6).map((l, i) => (
-                        <li key={i}><button className="underline" onClick={() => { setUrl(l.href); }}>{l.text || l.href}</button></li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Built-in browser preview: readable page snapshot, no JavaScript or
-                  logged-in session. For your real Chrome, pair the Remote extension.
-                </p>
-              )}
-            </div>
-            <div className="mt-3 flex gap-2">
-              <input value={url} onChange={(e) => setUrl(e.target.value)} aria-label="URL"
-                className="min-h-11 min-w-0 flex-1 border border-border bg-background px-3 font-mono text-sm" />
-              <button disabled={busy} className={cn("min-h-11 shrink-0 px-4 font-semibold", accent)}
-                onClick={async () => { const d = await post({ action: "browser-preview", url }); if (d.snapshot) setSnapshot(d.snapshot); }}>
-                Open browser
+        <section className="mt-4" aria-label={`${SITE.name} browser`}>
+          {/* Computer-browser chrome: close · task pill · Hand back · menu */}
+          <div className={cn("border p-3", card, SITE.isFreechat ? "bg-black" : "bg-slate-950 text-white")}>
+            <div className="flex items-center gap-2">
+              <button type="button" aria-label="Close browser" onClick={() => setTab("overview")}
+                className={cn("flex size-11 shrink-0 items-center justify-center border border-white/25 text-white hover:bg-white/10", SITE.isFreechat ? "rounded-none" : "rounded-full")}>
+                <X className="size-5" />
               </button>
+              <span className={cn("flex min-h-11 min-w-0 flex-1 items-center truncate border border-white/15 bg-white/10 px-3 text-sm text-white/90", SITE.isFreechat ? "rounded-none font-mono" : "rounded-full")}>
+                {browserStatus === "starting" ? "1 browser task" : snapshot?.finalUrl || snapshot?.url || "In-app browser"}
+              </span>
+              <button type="button" onClick={handBack}
+                className={cn("min-h-11 shrink-0 px-3 text-sm font-bold sm:px-4", SITE.isFreechat ? "rounded-none" : "rounded-full", accent)}>
+                {browserStatus === "handed-back" ? "Give to agent" : "Hand back"}
+              </button>
+              <div className="relative shrink-0">
+                <button type="button" aria-label="Browser options" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}
+                  className={cn("flex size-11 items-center justify-center border border-white/25 text-white hover:bg-white/10", SITE.isFreechat ? "rounded-none" : "rounded-full")}>
+                  <MoreHorizontal className="size-5" />
+                </button>
+                {menuOpen ? (
+                  <div className={cn("absolute right-0 z-10 mt-2 w-48 border border-white/20 bg-neutral-900 p-1.5 shadow-2xl", SITE.isFreechat ? "rounded-none" : "rounded-2xl")}>
+                    <button type="button" onClick={stopTask}
+                      className={cn("flex min-h-11 w-full items-center gap-2 px-3 text-left font-semibold text-red-400 hover:bg-white/10", SITE.isFreechat ? "rounded-none" : "rounded-xl")}>
+                      <CircleX className="size-5" /> Stop task
+                    </button>
+                    <a href="/remote" className={cn("flex min-h-11 w-full items-center px-3 text-sm text-white/85 hover:bg-white/10", SITE.isFreechat ? "rounded-none" : "rounded-xl")}>
+                      Pair real Chrome (Remote)
+                    </a>
+                  </div>
+                ) : null}
+              </div>
             </div>
-            <a href="/remote" className="mt-3 flex min-h-11 items-center justify-center border border-border px-3 text-sm font-medium">
-              Pair real Chrome (Remote)
-            </a>
+
+            {/* Address bar */}
+            <div className={cn("mt-3 flex items-center gap-1 border border-white/15 bg-white/10 p-1", SITE.isFreechat ? "rounded-none" : "rounded-full")}>
+              <button type="button" aria-label="Back" disabled={historyIdx <= 0} onClick={() => goHistory(-1)}
+                className="flex size-10 shrink-0 items-center justify-center text-white disabled:opacity-30"><ArrowLeft className="size-5" /></button>
+              <button type="button" aria-label="Forward" disabled={historyIdx >= history.length - 1} onClick={() => goHistory(1)}
+                className="flex size-10 shrink-0 items-center justify-center text-white disabled:opacity-30"><ArrowRight className="size-5" /></button>
+              <input value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Web address" placeholder="Web address"
+                onKeyDown={(e) => { if (e.key === "Enter") void runBrowser(url); }}
+                className="min-h-10 min-w-0 flex-1 bg-transparent px-1 font-mono text-sm text-white outline-none placeholder:text-white/40" />
+              <button type="button" aria-label="Reload" onClick={() => void runBrowser(snapshot?.finalUrl || url, false)}
+                className="flex size-10 shrink-0 items-center justify-center text-white"><RotateCw className={cn("size-5", browserStatus === "starting" && "animate-spin")} /></button>
+            </div>
+          </div>
+
+          {/* Page / hero with the user's chosen character */}
+          <div className={cn("mt-3 border p-4", card)}>
+            {snapshot && (browserStatus === "open" || browserStatus === "handed-back") ? (
+              <>
+                <p className="font-semibold">{snapshot.title || "Untitled page"}</p>
+                <p className="mt-1 truncate font-mono text-xs text-muted-foreground">{snapshot.finalUrl || snapshot.url}</p>
+                <p className="mt-2 line-clamp-[12] whitespace-pre-wrap text-sm text-muted-foreground">{snapshot.text}</p>
+                {snapshot.links?.length ? (
+                  <ul className="mt-3 grid gap-1 text-sm">
+                    {snapshot.links.slice(0, 8).map((l, i) => (
+                      <li key={i}><button className="underline" onClick={() => void runBrowser(l.href)}>{l.text || l.href}</button></li>
+                    ))}
+                  </ul>
+                ) : null}
+              </>
+            ) : (
+              <div className="flex flex-col items-center py-6 text-center">
+                <div className={cn("flex size-36 items-center justify-center overflow-hidden rounded-full border text-6xl font-bold", card, heading)}>
+                  <ProfileAvatar size={144} fallback={initial} />
+                </div>
+                <h3 className={cn("mt-4 text-2xl font-bold", heading)}>{profile?.senderName || SITE.shortName}</h3>
+                <p className="mt-1 text-lg font-semibold">{SITE.name} Browser</p>
+                <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground" role="status">
+                  <span className={cn("size-2.5 rounded-full", browserStatus === "starting" ? "animate-pulse bg-amber-400" : browserStatus === "stopped" ? "bg-red-400" : "bg-emerald-500")} />
+                  {browserStatus === "starting" ? "Starting browser…"
+                    : browserStatus === "stopped" ? "Task stopped"
+                    : browserStatus === "handed-back" ? "You're in control — type a web address above"
+                    : character ? `${character.name} is ready — type a web address above` : "Ready — type a web address above"}
+                </p>
+                {!character ? (
+                  <a href="/account" className="mt-3 text-sm font-medium underline">Pick your 3D character in Profile</a>
+                ) : null}
+              </div>
+            )}
+            <button type="button" disabled={browserStatus === "starting"}
+              className={cn("mt-3 flex min-h-11 w-full items-center justify-center px-4 font-semibold disabled:opacity-50", SITE.isFreechat ? "rounded-none" : "rounded-full", accent)}
+              onClick={() => void runBrowser(url)}>
+              {browserStatus === "starting" ? "Starting browser…" : browserStatus === "handed-back" ? "Open address" : "Open browser"}
+            </button>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Built-in browser preview: readable page snapshot, no JavaScript or logged-in
+              session. For your real Chrome, pair the Remote extension.
+            </p>
           </div>
         </section>
       )}
