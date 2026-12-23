@@ -34,7 +34,17 @@ export const ACTIVE_SUBSCRIPTION_STATUSES = [
 ] as const;
 
 export function isBillingConfigured() {
-  return Boolean(process.env.STRIPE_SECRET_KEY?.trim());
+  // Subscribe works two ways: full Checkout when the secret key is seated,
+  // or the hosted Stripe Payment Link (created via Stripe MCP/API) when it
+  // is not. The webhook secret alone verifies payment-link purchases.
+  return Boolean(
+    process.env.STRIPE_SECRET_KEY?.trim() ||
+      process.env.NEXT_PUBLIC_STRIPE_PAYMENT_LINK_URL?.trim(),
+  );
+}
+
+export function paymentLinkUrl() {
+  return process.env.NEXT_PUBLIC_STRIPE_PAYMENT_LINK_URL?.trim() || null;
 }
 
 export function formatPrice(amount: number, currency: string) {

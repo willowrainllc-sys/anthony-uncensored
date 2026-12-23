@@ -1,7 +1,11 @@
 import { NextRequest } from "next/server";
-import type Stripe from "stripe";
+import Stripe from "stripe";
 import { getStripe } from "@/lib/stripe";
-import { syncSubscription } from "@/lib/stripe-sync";
+import {
+  syncCheckoutSession,
+  syncInvoicePeriod,
+  syncSubscription,
+} from "@/lib/stripe-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,9 +16,8 @@ export const dynamic = "force-dynamic";
  * do we touch the database, and every update is idempotent.
  */
 export async function POST(request: NextRequest) {
-  const stripe = getStripe();
   const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
-  if (!stripe || !secret) {
+  if (!secret) {
     return Response.json({ error: "Not configured." }, { status: 503 });
   }
 
@@ -26,7 +29,10 @@ export async function POST(request: NextRequest) {
   const raw = await request.text();
   let event: Stripe.Event;
   try {
-    event = stripe.webhooks.constructEvent(raw, signature, secret);
+    // Signature verification is an HMAC with the webhook secret; it does
+    // not need the API secret key, so payment-link purchases verify even
+    // before STRIPE_SECRET_KEY is seated.
+    event = Stripe.webhooks.constructEvent(raw, signature, secret);
   } catch (error) {
     console.error("[billing] bad webhook signature:", (error as Error).message);
     return Response.json({ error: "Invalid signature." }, { status: 400 });
@@ -45,7 +51,6 @@ export async function POST(request: NextRequest) {
 
 async function handleEvent(event: Stripe.Event) {
   const stripe = getStripe();
-  if (!stripe) return;
 
   switch (event.type) {
     case "checkout.session.completed": {
@@ -54,10 +59,14 @@ async function handleEvent(event: Stripe.Event) {
         typeof session.subscription === "string"
           ? session.subscription
           : session.subscription?.id;
-      if (subscriptionId) {
+      if (subscriptionId && stripe) {
         const subscription =
           await stripe.subscriptions.retrieve(subscriptionId);
-        await syncSubscription(subscription);
+        await syncSubscription(subscription, session.client_reference_id);
+      } else {
+        // Payment-link purchase without a seated secret key: sync straight
+        // from the verified event payload (owner in client_reference_id).
+        await syncCheckoutSession(session);
       }
       break;
     }
@@ -78,10 +87,12 @@ async function handleEvent(event: Stripe.Event) {
       const raw = fromParent ?? legacy;
       const subscriptionId =
         typeof raw === "string" ? raw : raw?.id;
-      if (subscriptionId) {
+      if (subscriptionId && stripe) {
         const subscription =
           await stripe.subscriptions.retrieve(subscriptionId);
         await syncSubscription(subscription);
+      } else if (subscriptionId) {
+        await syncInvoicePeriod(invoice, subscriptionId);
       }
       break;
     }

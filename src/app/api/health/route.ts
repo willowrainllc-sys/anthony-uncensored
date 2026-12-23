@@ -77,6 +77,9 @@ export async function GET(request: NextRequest) {
     NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: Boolean(
       process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim(),
     ),
+    NEXT_PUBLIC_STRIPE_PAYMENT_LINK_URL: Boolean(
+      process.env.NEXT_PUBLIC_STRIPE_PAYMENT_LINK_URL?.trim(),
+    ),
     SVIX_API_KEY: Boolean(process.env.SVIX_API_KEY?.trim()),
     SVIX_APP_ID: Boolean(process.env.SVIX_APP_ID?.trim()),
     SVIX_BASE_URL: Boolean(process.env.SVIX_BASE_URL?.trim()),

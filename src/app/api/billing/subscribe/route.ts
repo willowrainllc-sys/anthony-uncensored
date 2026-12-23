@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { resolveSession } from "@/lib/session";
-import { getBillingStatus, PLAN } from "@/lib/billing";
+import { getBillingStatus, paymentLinkUrl, PLAN } from "@/lib/billing";
 import { getStripe, getOrCreatePriceId } from "@/lib/stripe";
 
 export const runtime = "nodejs";
@@ -20,17 +20,6 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "Sign in to subscribe." }, { status: 401 });
   }
 
-  const stripe = getStripe();
-  if (!stripe) {
-    return Response.json(
-      {
-        error:
-          "Payments aren't configured yet. Add STRIPE_SECRET_KEY to the environment.",
-      },
-      { status: 503 },
-    );
-  }
-
   const status = await getBillingStatus(session);
   if (status.reason === "subscribed") {
     return Response.json(
@@ -44,6 +33,27 @@ export async function POST(request: NextRequest) {
       { error: "Admin accounts already have unlimited access." },
       { status: 409 },
     );
+  }
+
+  const stripe = getStripe();
+  if (!stripe) {
+    // No secret key seated yet: use the hosted Stripe Payment Link for this
+    // app's $15 price. client_reference_id carries the owner key into the
+    // checkout.session.completed webhook, which verifies with the seated
+    // webhook secret and grants Pro. No trial on the link or the price.
+    const link = paymentLinkUrl();
+    if (!link) {
+      return Response.json(
+        { error: "Payments aren't configured yet." },
+        { status: 503 },
+      );
+    }
+    const url = new URL(link);
+    url.searchParams.set("client_reference_id", session.ownerKey);
+    if (session.user.email) {
+      url.searchParams.set("prefilled_email", session.user.email);
+    }
+    return Response.json({ url: url.toString(), via: "payment_link" });
   }
 
   // Locked model: NO trial, no card upfront. Free = 10 chats + 5 images/day;
