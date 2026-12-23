@@ -47,6 +47,10 @@ export interface SupabaseUser {
   name: string;
   /** ISO timestamp from Supabase `created_at`; drives the free-trial window. */
   createdAt?: string;
+  /** True only when Supabase confirmed the email (link click or OAuth).
+   *  Required for admin — see admin-allowlist isAdminSession. */
+  emailVerified: boolean;
+  provider?: string;
 }
 
 export interface SupabaseSession {
@@ -73,7 +77,17 @@ export function normalizeUser(raw: unknown): SupabaseUser | null {
     typeof record.created_at === "string" && record.created_at
       ? record.created_at
       : undefined;
-  return { id, email, name, createdAt };
+  const emailVerified = Boolean(
+    (typeof record.email_confirmed_at === "string" && record.email_confirmed_at) ||
+      (typeof record.confirmed_at === "string" && record.confirmed_at),
+  );
+  const appMetadata =
+    typeof record.app_metadata === "object" && record.app_metadata !== null
+      ? (record.app_metadata as Record<string, unknown>)
+      : {};
+  const provider =
+    typeof appMetadata.provider === "string" ? appMetadata.provider : undefined;
+  return { id, email, name, createdAt, emailVerified, provider };
 }
 
 export function createPkcePair() {

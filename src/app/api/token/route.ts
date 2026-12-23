@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { signJWT } from "@vercel/kms";
 import { resolveSession } from "@/lib/session";
-import { isAdminEmail } from "@/lib/admin-allowlist";
+import { isAdminSession } from "@/lib/admin-allowlist";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ const ISSUER_ID =
 
 // Shared admin allowlist: Anthony's Gmails on file + ADMIN_EMAILS env
 // (Selena/Lily once their addresses are confirmed — never invented).
-const isAdmin = isAdminEmail;
+const isAdmin = isAdminSession;
 
 /**
  * Mints a short-lived (5 minute) KMS-signed JWT for the signed-in user.
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
         sub: session.user.id,
         accountId: session.user.id,
         email: session.user.email,
-        role: isAdmin(session.user.email) ? "admin" : "user",
+        role: isAdmin(session) ? "admin" : "user",
       },
       ttl: 300,
     });

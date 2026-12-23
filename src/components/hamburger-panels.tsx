@@ -219,6 +219,7 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
 interface McpStatus {
   id: string; label: string; blurb: string; url: string | null;
   transport: "http" | "stdio" | "builtin"; enabled: boolean; custom: boolean;
+  urlOverride: boolean;
   hasKey: boolean; keyHint?: string; toolsHint: string;
 }
 
@@ -301,7 +302,7 @@ export function McpPanel({ onClose }: { onClose: () => void }) {
           </span>
         </span>
         <button type="button" aria-label={`${s.label} settings`}
-          onClick={() => { setSettingsId(settingsId === s.id ? null : s.id); setForm({ label: "", url: s.url && s.url !== "builtin://browser" ? s.url : "", apiKey: "", blurb: "" }); }}
+          onClick={() => { setSettingsId(settingsId === s.id ? null : s.id); setForm({ label: "", url: s.urlOverride ? (s.url ?? "") : "", apiKey: "", blurb: "" }); }}
           className="rounded-md p-2 text-muted-foreground hover:bg-background">
           <Settings2 className="size-4" />
         </button>
@@ -315,7 +316,7 @@ export function McpPanel({ onClose }: { onClose: () => void }) {
         <div className="space-y-2 rounded-lg bg-muted/50 p-3">
           <p className="text-xs text-muted-foreground">{s.toolsHint}</p>
           {s.keyHint && <p className="text-xs text-muted-foreground">{s.keyHint}</p>}
-          <input className={inputCls} placeholder="MCP endpoint (https://…/mcp)" value={form.url}
+          <input className={inputCls} placeholder={s.transport === "builtin" ? "Optional hosted Playwright endpoint (https://…/mcp) — blank = built-in" : "Endpoint override (https://…/mcp) — blank = default"} value={form.url}
             onChange={(e) => setForm({ ...form, url: e.target.value })} />
           <input className={inputCls} type="password" autoComplete="off"
             placeholder={s.hasKey ? "API key saved — paste to replace" : "API key / token (optional)"}

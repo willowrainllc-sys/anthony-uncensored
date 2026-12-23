@@ -35,10 +35,13 @@ export interface OAuthProvider {
   pkce?: boolean;
   /** OAuth1.0a providers cannot use this OAuth2 flow (Evernote) */
   unsupported?: string;
+  /** userinfo HTTP method when the label endpoint is not a plain GET */
+  userinfoMethod?: "GET" | "POST";
 }
 
 const google = (scopes: string[]): OAuthProvider => ({
   env: "GOOGLE",
+  pkce: true,
   authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
   tokenUrl: "https://oauth2.googleapis.com/token",
   scopes: ["openid", "email", "profile", ...scopes],
@@ -48,6 +51,7 @@ const google = (scopes: string[]): OAuthProvider => ({
 });
 const microsoft = (scopes: string[]): OAuthProvider => ({
   env: "MICROSOFT",
+  pkce: true,
   authorizeUrl: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
   tokenUrl: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
   scopes: ["openid", "email", "profile", "offline_access", ...scopes],
@@ -118,6 +122,10 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     tokenUrl: "https://api.dropboxapi.com/oauth2/token",
     scopes: ["files.metadata.read"],
     authorizeParams: { token_access_type: "offline" },
+    pkce: true,
+    userinfoUrl: "https://api.dropboxapi.com/2/users/get_current_account",
+    userinfoMethod: "POST",
+    userinfoLabel: (d) => (typeof d.email === "string" ? d.email : undefined),
   },
   linear: {
     env: "LINEAR",
@@ -133,6 +141,8 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     tokenUrl: "https://app.asana.com/-/oauth_token",
     scopes: ["default"],
     mcpUrl: "https://mcp.asana.com/sse",
+    userinfoUrl: "https://app.asana.com/api/1.0/users/me",
+    userinfoLabel: (d) => (d.data as { email?: string } | undefined)?.email,
   },
   figma: {
     env: "FIGMA",
@@ -173,12 +183,18 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     scopes: ["read:jira-work", "read:confluence-content.all", "offline_access"],
     authorizeParams: { audience: "api.atlassian.com", prompt: "consent" },
     mcpUrl: "https://mcp.atlassian.com/v1/sse",
+    userinfoUrl: "https://api.atlassian.com/me",
+    userinfoLabel: (d) =>
+      typeof d.email === "string" ? d.email : typeof d.name === "string" ? d.name : undefined,
   },
   box: {
     env: "BOX",
     authorizeUrl: "https://account.box.com/api/oauth2/authorize",
     tokenUrl: "https://api.box.com/oauth2/token",
     scopes: [],
+    userinfoUrl: "https://api.box.com/2.0/users/me",
+    userinfoLabel: (d) =>
+      typeof d.login === "string" ? d.login : typeof d.name === "string" ? d.name : undefined,
   },
   evernote: {
     env: "EVERNOTE",
@@ -199,12 +215,16 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     tokenUrl: "https://auth.calendly.com/oauth/token",
     scopes: [],
     tokenAuth: "basic",
+    userinfoUrl: "https://api.calendly.com/users/me",
+    userinfoLabel: (d) => (d.resource as { email?: string } | undefined)?.email,
   },
   typeform: {
     env: "TYPEFORM",
     authorizeUrl: "https://api.typeform.com/oauth/authorize",
     tokenUrl: "https://api.typeform.com/oauth/token",
     scopes: ["forms:read", "responses:read"],
+    userinfoUrl: "https://api.typeform.com/me",
+    userinfoLabel: (d) => (typeof d.email === "string" ? d.email : undefined),
   },
   gumroad: {
     env: "GUMROAD",
@@ -229,12 +249,16 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     authorizeUrl: "https://www.instagram.com/oauth/authorize",
     tokenUrl: "https://api.instagram.com/oauth/access_token",
     scopes: ["instagram_business_basic"],
+    userinfoUrl: "https://graph.instagram.com/me?fields=username",
+    userinfoLabel: (d) => (typeof d.username === "string" ? d.username : undefined),
   },
   threads: {
     env: "THREADS",
     authorizeUrl: "https://threads.net/oauth/authorize",
     tokenUrl: "https://graph.threads.net/oauth/access_token",
     scopes: ["threads_basic"],
+    userinfoUrl: "https://graph.threads.net/v1.0/me?fields=username",
+    userinfoLabel: (d) => (typeof d.username === "string" ? d.username : undefined),
   },
   "instagram-messages": meta(["instagram_manage_messages"]),
   "threads-messages": {
@@ -285,8 +309,10 @@ export function oauthCreds(id: string): { clientId: string; clientSecret: string
   // (GOOGLE_CLIENT_ID etc.) or a single META app. Accept those as
   // fallbacks so one seated app lights up connectors too — redirect
   // URIs for BOTH flows must still be registered in that app.
+  // NOTE: no META fallback for INSTAGRAM/THREADS — those are separate
+  // app id/secrets; borrowing the Facebook app's made oauthReady lie
+  // and token exchange fail. Seat INSTAGRAM_OAUTH_* / THREADS_OAUTH_*.
   const prefixes = [provider.env];
-  if (provider.env === "INSTAGRAM" || provider.env === "THREADS") prefixes.push("META");
   for (const prefix of prefixes) {
     const clientId =
       process.env[`${prefix}_OAUTH_CLIENT_ID`]?.trim() ||

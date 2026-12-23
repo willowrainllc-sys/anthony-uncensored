@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { resolveSession } from "@/lib/session";
 import {
   PLAN,
-  TRIAL_DAYS,
   formatPrice,
   getBillingStatus,
   isBillingConfigured,
@@ -50,7 +49,6 @@ export default async function BillingPage({
   const configured = isBillingConfigured();
 
   const price = formatPrice(PLAN.amount, PLAN.currency);
-  const trialEnds = fmtDate(billing.trialEndsAt);
   const nextCharge = fmtDate(billing.subscription?.currentEnd ?? null);
 
   return (
@@ -68,7 +66,9 @@ export default async function BillingPage({
         <div className="glass-panel neon-frame rounded-2xl p-6">
           <div className="flex items-center justify-between gap-2">
             <h1 className="text-xl font-semibold tracking-tight">Plan &amp; billing</h1>
-            {billing.reason === "subscribed" ? (
+            {billing.reason === "admin" ? (
+              <Badge>Admin · Unlimited</Badge>
+            ) : billing.reason === "subscribed" ? (
               <Badge>Pro</Badge>
             ) : billing.reason === "trial" ? (
               <Badge variant="secondary">Free · 10 chats + 5 images/day</Badge>
@@ -77,7 +77,12 @@ export default async function BillingPage({
             )}
           </div>
 
-          {billing.reason === "subscribed" ? (
+          {billing.reason === "admin" ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Admin account — unlimited chat, code and images, no subscription
+              needed.
+            </p>
+          ) : billing.reason === "subscribed" ? (
             <p className="mt-3 text-sm text-muted-foreground">
               You&apos;re on <span className="font-medium text-foreground">{PLAN.name}</span>{" "}
               — {price} / month.
@@ -85,8 +90,10 @@ export default async function BillingPage({
             </p>
           ) : billing.reason === "trial" ? (
             <p className="mt-3 text-sm text-muted-foreground">
-              Free plan: 10 chats/day + 5 images/day, resets midnight your timezone
-              {trialEnds ? <> (ends {trialEnds})</> : null}. Upgrade for unlimited chats at {price}/month. No trial, cancel anytime.
+              Free plan: 10 chats/day + 5 images/day, resets midnight your
+              timezone. No card required. Upgrade for unlimited chats and
+              images at {price}/month — charged today, no trial, cancel
+              anytime.
             </p>
           ) : (
             <p className="mt-3 text-sm text-muted-foreground">
@@ -109,11 +116,21 @@ export default async function BillingPage({
                 </span>
               </p>
             </div>
-            <BillingActions
-              configured={configured}
-              subscribed={billing.reason === "subscribed"}
-            />
+            {billing.reason === "admin" ? null : (
+              <BillingActions
+                configured={configured}
+                subscribed={billing.reason === "subscribed"}
+              />
+            )}
           </div>
+
+          {queryStatus === "success" ? (
+            <p className="mt-4 text-sm text-muted-foreground">
+              {billing.reason === "subscribed" || billing.reason === "admin"
+                ? "Payment confirmed — Pro is active on this account."
+                : "Checkout complete. If Pro does not show yet, wait a few seconds and refresh — activation arrives by webhook, not from this page."}
+            </p>
+          ) : null}
 
           {queryStatus === "cancelled" ? (
             <p className="mt-4 text-sm text-muted-foreground">

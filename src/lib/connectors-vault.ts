@@ -1,6 +1,10 @@
 import "server-only";
 import crypto from "crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import {
+  cookieDomainForHost, vaultEntriesForOwner, vaultEntryVisibleToOwner,
+  vaultOwnerStamp,
+} from "./oauth-helpers";
 import { OAUTH_PROVIDERS, oauthCreds } from "./connectors-oauth";
 
 /**
@@ -12,7 +16,7 @@ import { OAUTH_PROVIDERS, oauthCreds } from "./connectors-oauth";
  * the UI labels it as such. No plaintext ever leaves the server.
  */
 const COOKIE = "au-connectors-vault"; // legacy single-cookie vault (read-only migration)
-const ENTRY_PREFIX = "au-conn-"; // per-connector cookies: au-conn-<id>
+const ENTRY_PREFIX = "au-conn-"; // per-connector cookies: au-conn-<id> (7201327)
 const entryCookie = (id: string) => `${ENTRY_PREFIX}${id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
 function key() {
@@ -35,35 +39,59 @@ export interface VaultEntry {
 }
 export type Vault = Record<string, VaultEntry>;
 
-export async function readVault(): Promise<Vault> {
+/**
+ * Read the vault: one cookie per connector entry (au-conn-<id>, the
+ * 7201327 split — a single vault cookie silently overflowed the ~4KB
+ * browser limit and grants did not persist), each entry stamped with a
+ * hash of its owner's key. When ownerKey is supplied (every HTTP entry
+ * point must supply it), entries bound to a different signed-in user
+ * are hidden: signing out and in as someone else on the same browser
+ * must not hand over the previous user's connector tokens. Legacy
+ * unbound entries (pre-binding split cookies, and the pre-split single
+ * cookie) are accepted once and re-stamped on the next write; a legacy
+ * single cookie bound to another owner (v2 payload) is hidden likewise.
+ * Per-entry cookies win over the legacy cookie.
+ */
+interface EntryCookie { id?: string; ownerStamp?: string; entry?: VaultEntry }
+
+function parseEntryCookie(value: string): EntryCookie | null {
+  try {
+    return JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as EntryCookie;
+  } catch {
+    return null; // corrupt entry: skip it, the rest still load
+  }
+}
+
+/** Legacy single-cookie payload, decrypted; null when absent/unreadable. */
+function parseLegacyVault(raw: string | undefined, k: Buffer): unknown {
+  if (!raw) return null;
+  try {
+    const [ivB, tagB, dataB] = raw.split(".");
+    const decipher = crypto.createDecipheriv("aes-256-gcm", k, Buffer.from(ivB, "base64url"));
+    decipher.setAuthTag(Buffer.from(tagB, "base64url"));
+    const plain = Buffer.concat([
+      decipher.update(Buffer.from(dataB, "base64url")),
+      decipher.final(),
+    ]).toString("utf8");
+    return JSON.parse(plain) as unknown;
+  } catch {
+    return null; // legacy unreadable: per-entry cookies still load
+  }
+}
+
+export async function readVault(ownerKey?: string): Promise<Vault> {
   const k = key();
   if (!k) return {};
   const store = await cookies();
   const vault: Vault = {};
-  // Legacy single-cookie vault (pre-split). It silently overflowed the
-  // ~4KB cookie limit once a few OAuth grants landed — Gmail grant
-  // "Connected" toast but nothing persisted. Read it for migration;
-  // per-entry cookies below win.
-  const raw = store.get(COOKIE)?.value;
-  if (raw) {
-    try {
-      const [ivB, tagB, dataB] = raw.split(".");
-      const decipher = crypto.createDecipheriv("aes-256-gcm", k, Buffer.from(ivB, "base64url"));
-      decipher.setAuthTag(Buffer.from(tagB, "base64url"));
-      const plain = Buffer.concat([
-        decipher.update(Buffer.from(dataB, "base64url")),
-        decipher.final(),
-      ]).toString("utf8");
-      Object.assign(vault, JSON.parse(plain) as Vault);
-    } catch { /* legacy unreadable: per-entry cookies still load */ }
-  }
+  const legacy = vaultEntriesForOwner(parseLegacyVault(store.get(COOKIE)?.value, k), ownerKey);
+  if (legacy) Object.assign(vault, legacy as Vault);
   for (const c of store.getAll()) {
     if (!c.name.startsWith(ENTRY_PREFIX)) continue;
-    try {
-      const parsed = JSON.parse(Buffer.from(c.value, "base64url").toString("utf8")) as
-        { id?: string; entry?: VaultEntry };
-      if (parsed.id && parsed.entry?.enc) vault[parsed.id] = parsed.entry;
-    } catch { /* skip corrupt entry */ }
+    const parsed = parseEntryCookie(c.value);
+    if (!parsed?.id || !parsed.entry?.enc) continue;
+    if (!vaultEntryVisibleToOwner(parsed.ownerStamp, ownerKey)) continue;
+    vault[parsed.id] = parsed.entry;
   }
   return vault;
 }
@@ -101,34 +129,68 @@ export function decryptValue(enc: string): string | null {
   }
 }
 
-export async function writeVault(vault: Vault) {
+export async function writeVault(vault: Vault, ownerKey?: string) {
   const k = key();
   if (!k) throw new Error("Server encryption secret is not configured.");
   const store = await cookies();
+  // Domain-scoped so www and apex share the vault (OAuth callbacks land
+  // on the canonical apex even when Connect started on www).
+  const domain = cookieDomainForHost((await headers()).get("host"));
   const opts = {
     httpOnly: true, secure: true, sameSite: "lax" as const, path: "/",
     maxAge: 60 * 60 * 24 * 365,
+    ...(domain ? { domain } : {}),
   };
-  // One cookie per connector entry (each ~0.5-1KB) instead of one
-  // vault cookie that browsers silently drop past ~4KB.
+  const expire = (name: string) => {
+    if (domain) store.set(name, "", { ...opts, maxAge: 0 });
+    else store.delete(name);
+  };
+  // Existing entry stamps: a trusted caller writing without an ownerKey
+  // must not strip the binding off entries it rewrites, and one user's
+  // write must not delete another user's entries (the split lets both
+  // vaults coexist; only a same-connector save overwrites, as the
+  // cookie name is per-connector).
+  const existing = new Map<string, EntryCookie>();
+  for (const c of store.getAll()) {
+    if (!c.name.startsWith(ENTRY_PREFIX)) continue;
+    const parsed = parseEntryCookie(c.value);
+    if (parsed) existing.set(c.name, parsed);
+  }
+  const stamp = ownerKey ? vaultOwnerStamp(ownerKey) : undefined;
   const keep = new Set<string>();
   for (const [id, entry] of Object.entries(vault)) {
     const name = entryCookie(id);
     keep.add(name);
-    const value = Buffer.from(JSON.stringify({ id, entry }), "utf8").toString("base64url");
+    const ownerStamp = stamp ?? existing.get(name)?.ownerStamp;
+    const value = Buffer.from(
+      JSON.stringify({ id, ...(ownerStamp ? { ownerStamp } : {}), entry }),
+      "utf8",
+    ).toString("base64url");
     store.set(name, value, opts);
   }
-  for (const c of store.getAll()) {
-    if (c.name.startsWith(ENTRY_PREFIX) && !keep.has(c.name)) store.delete(c.name);
+  for (const [name, parsed] of existing) {
+    if (keep.has(name)) continue;
+    // Delete only this owner's (or legacy unbound) stale entries.
+    if (vaultEntryVisibleToOwner(parsed.ownerStamp, ownerKey)) expire(name);
   }
-  // Migration complete once entries are split; drop the legacy cookie.
-  if (store.get(COOKIE)) store.delete(COOKIE);
+  // Migration complete once entries are split; drop the legacy cookie
+  // unless it is bound to a different owner (their entries are not ours
+  // to delete, and readVault already hides it from this owner).
+  const legacyRaw = store.get(COOKIE)?.value;
+  if (legacyRaw) {
+    const legacy = parseLegacyVault(legacyRaw, k) as
+      | { v?: number; owner?: string }
+      | null;
+    const boundToOther =
+      legacy?.v === 2 && legacy.owner && ownerKey && legacy.owner !== ownerKey;
+    if (!boundToOther) expire(COOKIE);
+  }
 }
 
-export async function saveConnectorKey(id: string, apiKey: string, verified: boolean) {
-  const vault = await readVault();
+export async function saveConnectorKey(id: string, apiKey: string, verified: boolean, ownerKey?: string) {
+  const vault = await readVault(ownerKey);
   vault[id] = { enc: encryptValue(apiKey), verified, at: new Date().toISOString(), kind: "api-key" };
-  await writeVault(vault);
+  await writeVault(vault, ownerKey);
 }
 
 export interface OAuthTokens {
@@ -139,8 +201,8 @@ export interface OAuthTokens {
   label?: string;
 }
 
-export async function saveOAuthTokens(id: string, tokens: OAuthTokens) {
-  const vault = await readVault();
+export async function saveOAuthTokens(id: string, tokens: OAuthTokens, ownerKey?: string) {
+  const vault = await readVault(ownerKey);
   vault[id] = {
     enc: encryptValue(JSON.stringify(tokens)),
     verified: true,
@@ -148,11 +210,11 @@ export async function saveOAuthTokens(id: string, tokens: OAuthTokens) {
     kind: "oauth",
     label: tokens.label,
   };
-  await writeVault(vault);
+  await writeVault(vault, ownerKey);
 }
 
-export async function getOAuthTokens(id: string): Promise<OAuthTokens | null> {
-  const vault = await readVault();
+export async function getOAuthTokens(id: string, ownerKey?: string): Promise<OAuthTokens | null> {
+  const vault = await readVault(ownerKey);
   const entry = vault[id];
   if (!entry || entry.kind !== "oauth") return null;
   const plain = decryptValue(entry.enc);
@@ -162,15 +224,16 @@ export async function getOAuthTokens(id: string): Promise<OAuthTokens | null> {
 
 export async function getConnectorCredential(
   id: string,
+  ownerKey?: string,
 ): Promise<{ token: string; kind: "api-key" | "oauth" } | null> {
-  const vault = await readVault();
+  const vault = await readVault(ownerKey);
   const entry = vault[id];
   if (!entry) return null;
   if (entry.kind !== "oauth") {
     const token = decryptValue(entry.enc);
     return token ? { token, kind: "api-key" } : null;
   }
-  const tokens = await getOAuthTokens(id);
+  const tokens = await getOAuthTokens(id, ownerKey);
   if (!tokens?.accessToken) return null;
   // Refresh: grants used to 401 after ~1h while the UI said Connected
   // because expiresAt/refreshToken were stored but never read.
@@ -180,6 +243,9 @@ export async function getConnectorCredential(
   const provider = OAUTH_PROVIDERS[id];
   const creds = oauthCreds(id);
   if (!provider || !creds) return null;
+  // Per-store token URLs (Shopify) cannot refresh without the shop host;
+  // offline tokens there do not expire, so reconnect is the honest path.
+  if (provider.tokenUrl.includes("{shop}")) return null;
   try {
     const body = new URLSearchParams({
       grant_type: "refresh_token",
@@ -209,26 +275,26 @@ export async function getConnectorCredential(
       scope: typeof data.scope === "string" ? data.scope : tokens.scope,
       label: tokens.label,
     };
-    await saveOAuthTokens(id, rotated).catch(() => {});
+    await saveOAuthTokens(id, rotated, ownerKey).catch(() => {});
     return { token: rotated.accessToken, kind: "oauth" };
   } catch {
     return null;
   }
 }
 
-export async function getConnectorKey(id: string): Promise<string | null> {
-  return (await getConnectorCredential(id))?.token ?? null;
+export async function getConnectorKey(id: string, ownerKey?: string): Promise<string | null> {
+  return (await getConnectorCredential(id, ownerKey))?.token ?? null;
 }
 
-export async function removeConnector(id: string) {
-  const vault = await readVault();
+export async function removeConnector(id: string, ownerKey?: string) {
+  const vault = await readVault(ownerKey);
   delete vault[id];
-  await writeVault(vault);
+  await writeVault(vault, ownerKey);
 }
 
 /** Env-configured connectors (deployment-level, already wired). */
 export const ENV_CONNECTORS: Record<string, string[]> = {
-  supabase: ["SUPABASE_URL", "SUPABASE_ANON_KEY"],
+  supabase: ["SUPABASE_ACCESS_TOKEN"], // anon key cannot run the management tool
   stripe: ["STRIPE_SECRET_KEY"],
   "hugging-face": ["HUGGINGFACE_API_KEY", "HF_TOKEN"],
   ideavo: ["IDEAVO_API_KEY"],
@@ -268,7 +334,7 @@ export async function testConnector(
     square: { url: "https://connect.squareup.com/v2/locations", headers: bearer },
     notion: { url: "https://api.notion.com/v1/users/me", headers: { ...bearer, "Notion-Version": "2022-06-28" } },
     slack: { url: "https://slack.com/api/auth.test", headers: bearer },
-    linear: { url: "https://api.linear.app/graphql", headers: { Authorization: apiKey, "Content-Type": "application/json" } },
+    linear: { url: "https://api.linear.app/graphql", headers: { Authorization: apiKey.startsWith("lin_api_") ? apiKey : `Bearer ${apiKey}`, "Content-Type": "application/json" } },
     todoist: { url: "https://api.todoist.com/rest/v2/projects", headers: bearer },
     typeform: { url: "https://api.typeform.com/me", headers: bearer },
     calendly: { url: "https://api.calendly.com/users/me", headers: bearer },

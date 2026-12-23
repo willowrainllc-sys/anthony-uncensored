@@ -99,10 +99,17 @@ export const CONNECTOR_TOOLS: ConnectorTool[] = [
       { name: "body", type: "string", description: "Issue body" },
     ],
     write: true, intents: ["create a github issue", "open a github issue"],
-    run: (t, a) => http(`https://api.github.com/repos/${str(a, "repo")}/issues`, t, {
+    run: (t, a) => {
+      // Repo goes into the URL path: reject anything but owner/repo so
+      // args cannot traverse to a different GitHub API endpoint.
+      if (!/^[\w.-]+\/[\w.-]+$/.test(str(a, "repo"))) {
+        throw new Error("repo must look like owner/repo.");
+      }
+      return http(`https://api.github.com/repos/${str(a, "repo")}/issues`, t, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: str(a, "title"), body: str(a, "body") }),
-    }),
+        body: JSON.stringify({ title: str(a, "title"), body: str(a, "body") }),
+      });
+    },
   },
   // Google
   {
@@ -293,8 +300,8 @@ export interface ToolStatus {
   blockedReason: string | null;
 }
 
-export async function listToolStatuses(allowEnvToken = false): Promise<ToolStatus[]> {
-  const vault = await readVault();
+export async function listToolStatuses(allowEnvToken = false, ownerKey?: string): Promise<ToolStatus[]> {
+  const vault = await readVault(ownerKey);
   return CONNECTOR_TOOLS.map((tool) => {
     // Env tokens are the owner's deployment credentials — only admins
     // may run tools on them, never every signed-in user.
@@ -318,7 +325,7 @@ export async function listToolStatuses(allowEnvToken = false): Promise<ToolStatu
 export async function executeTool(
   toolId: string,
   args: Record<string, unknown>,
-  opts: { approved?: boolean; allowEnvToken?: boolean } = {},
+  opts: { approved?: boolean; allowEnvToken?: boolean; ownerKey?: string } = {},
 ): Promise<{ ok: boolean; result?: unknown; error?: string; needsApproval?: boolean }> {
   const tool = CONNECTOR_TOOLS.find((t) => t.id === toolId);
   if (!tool) return { ok: false, error: `Unknown tool ${toolId}.` };
@@ -334,7 +341,7 @@ export async function executeTool(
       error: `${tool.id} is a write action and needs your approval first.`,
     };
   }
-  const credential = await getConnectorCredential(tool.connectorId);
+  const credential = await getConnectorCredential(tool.connectorId, opts.ownerKey);
   const envToken = credential || !opts.allowEnvToken ? null : envTokenFor(tool.connectorId);
   const effective = credential?.token ?? envToken;
   if (!effective) {

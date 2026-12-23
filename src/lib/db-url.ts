@@ -13,6 +13,8 @@ const CANDIDATES = [
   "NEON_DATABASE_URL",
   "POSTGRES_URL_NON_POOLING",
   "PG_URL",
+  "SUPABASE_DB_URL",
+  "DIRECT_URL",
 ] as const;
 
 export type DatabaseUrlSource = (typeof CANDIDATES)[number];
@@ -148,7 +150,13 @@ export function resolveDatabaseUrl(): DatabaseUrlResolution {
     const raw = process.env[source];
     if (!raw?.trim()) continue;
     const { url, issues } = normalise(raw);
-    return { source, url, issues };
+    // A placeholder value ([YOUR-PASSWORD], your-host, ...) is present but
+    // unusable: count it as not configured so the Supabase session path
+    // takes over instead of every request failing down the Postgres path.
+    const placeholder = issues.some(
+      (issue) => issue === "placeholder_credentials" || issue === "placeholder_host",
+    );
+    return { source, url: placeholder ? "" : url, issues };
   }
   return { source: null, url: "", issues: ["not_configured"] };
 }

@@ -435,11 +435,28 @@ export function ConnectorsDashboard() {
     }
     setToolBusy(tool.id);
     try {
-      const res = await fetch("/api/connectors/tools", {
+      // Two-step write approval: first POST returns 409 + a server-minted
+      // token bound to the exact tool/args; confirm, then re-POST it.
+      let res = await fetch("/api/connectors/tools", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tool: tool.id, args: {}, approved: tool.write }),
+        body: JSON.stringify({ tool: tool.id, args: {} }),
       });
+      if (res.status === 409) {
+        const challenge = (await res.json().catch(() => ({}))) as {
+          approvalToken?: string;
+        };
+        if (!challenge.approvalToken) throw new Error("Approval unavailable.");
+        res = await fetch("/api/connectors/tools", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tool: tool.id,
+            args: {},
+            approvalToken: challenge.approvalToken,
+          }),
+        });
+      }
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         error?: string;

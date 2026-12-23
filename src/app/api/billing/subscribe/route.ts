@@ -38,8 +38,17 @@ export async function POST(request: NextRequest) {
       { status: 409 },
     );
   }
+  // Admins are unlimited without paying — never send them to Checkout.
+  if (status.reason === "admin") {
+    return Response.json(
+      { error: "Admin accounts already have unlimited access." },
+      { status: 409 },
+    );
+  }
 
-  // Confirmed: 7-day trial, card required, cancel in trial no charge, then $15/month.
+  // Locked model: NO trial, no card upfront. Free = 10 chats + 5 images/day;
+  // Pro = $15.00/month unlimited, charged today, auto-renews, cancel anytime.
+  // Never set subscription_data.trial_period_days here or on the price.
   const origin = originOf(request);
 
   try {
@@ -52,7 +61,14 @@ export async function POST(request: NextRequest) {
       client_reference_id: session.ownerKey,
       allow_promotion_codes: true,
       payment_method_collection: "always",
+      custom_text: {
+        submit: {
+          message:
+            "$15.00/month, charged today and auto-renewing monthly. No trial. Cancel anytime from Plan & billing.",
+        },
+      },
       subscription_data: {
+        description: PLAN.terms,
         metadata: {
           ownerKey: session.ownerKey,
           productId: PLAN.id,
@@ -66,6 +82,10 @@ export async function POST(request: NextRequest) {
       },
       success_url: `${origin}/billing?status=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/billing?status=cancelled`,
+    }, {
+      // Double-click / retry within 10 minutes reuses one Checkout session
+      // instead of minting a second payable session for the same owner.
+      idempotencyKey: `checkout:${session.ownerKey}:${priceId}:${Math.floor(Date.now() / 600000)}`,
     });
 
     if (!checkout.url) {

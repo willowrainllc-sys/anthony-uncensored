@@ -202,12 +202,12 @@ export async function decideApproval(
     let result: unknown;
     if (ex.type === "connector-tool") {
       const { executeTool } = await import("./connector-tools");
-      const outcome = await executeTool(ex.tool, n.approval.args, { approved: true });
+      const outcome = await executeTool(ex.tool, n.approval.args, { approved: true, ownerKey });
       if (!outcome.ok) throw new Error(outcome.error || "Tool failed.");
       result = outcome.result;
     } else if (ex.type === "mcp-tool") {
       const { callMcpTool } = await import("./mcp-server");
-      const outcome = await callMcpTool(ex.server, ex.tool, n.approval.args, true);
+      const outcome = await callMcpTool(ex.server, ex.tool, n.approval.args, true, { ownerKey });
       if (!outcome.ok) throw new Error(outcome.error || "MCP tool failed.");
       result = outcome.result;
     } else {

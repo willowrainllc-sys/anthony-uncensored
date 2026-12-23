@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { resolveSession } from "@/lib/session";
 import { OAUTH_PROVIDERS, oauthCreds } from "@/lib/connectors-oauth";
+import { cookieDomainForHost, oauthRedirectUri } from "@/lib/oauth-helpers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,14 +49,7 @@ export async function GET(
   // redirect_uri that never matches the apex registration in provider
   // apps, so every grant failed. Prefer NEXT_PUBLIC_SITE_URL, else
   // strip a leading www. from the request host.
-  const canonical = (() => {
-    const env = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-    if (env) { try { return new URL(env).origin; } catch { /* fall through */ } }
-    const u = new URL(request.url);
-    if (u.hostname.startsWith("www.")) u.hostname = u.hostname.slice(4);
-    return u.origin;
-  })();
-  const redirectUri = `${canonical}/api/connectors/oauth/${id}/callback`;
+  const redirectUri = oauthRedirectUri(request.url, id);
   const authorize = new URL(provider.authorizeUrl.replace("{shop}", shop));
   authorize.searchParams.set("client_id", creds.clientId);
   authorize.searchParams.set("redirect_uri", redirectUri);
@@ -81,26 +75,20 @@ export async function GET(
     authorize.searchParams.set("code_challenge_method", "S256");
   }
   const res = NextResponse.redirect(authorize.toString());
-  if (codeVerifier) {
-    res.cookies.set(`au-oauth-pkce-${id}`, codeVerifier, {
-      httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 10,
-    });
-  }
-  res.cookies.set(`au-oauth-state-${id}`, state, {
+  // Domain-scoped: callback lands on canonical apex even when Connect
+  // started on www; host-only cookies would not be sent there and every
+  // www-started grant would fail the state check.
+  const domain = cookieDomainForHost(request.headers.get("host"));
+  const cookieOpts = {
     httpOnly: true,
     secure: true,
-    sameSite: "lax",
+    sameSite: "lax" as const,
     path: "/",
     maxAge: 60 * 10,
-  });
-  if (shop) {
-    res.cookies.set(`au-oauth-shop-${id}`, shop, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 10,
-    });
-  }
+    ...(domain ? { domain } : {}),
+  };
+  if (codeVerifier) res.cookies.set(`au-oauth-pkce-${id}`, codeVerifier, cookieOpts);
+  res.cookies.set(`au-oauth-state-${id}`, state, cookieOpts);
+  if (shop) res.cookies.set(`au-oauth-shop-${id}`, shop, cookieOpts);
   return res;
 }

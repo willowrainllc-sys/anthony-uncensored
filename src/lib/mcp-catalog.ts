@@ -6,13 +6,15 @@
  * stdio and cannot run in a Vercel function — the old stdio row was a
  * dead toggle. A hosted Playwright MCP endpoint in Settings overrides it.
  */
+export type McpTransport = "http" | "stdio" | "builtin";
+
 export interface McpServerDef {
   id: string;
   label: string;
   blurb: string;
   /** Remote Streamable-HTTP MCP endpoint, "builtin://browser", or null. */
   url: string | null;
-  transport: "http" | "stdio" | "builtin";
+  transport: McpTransport;
   defaultEnabled: boolean;
   keyHint?: string;
   toolsHint: string;
@@ -24,44 +26,44 @@ export const MCP_SERVERS: readonly McpServerDef[] = [
   {
     id: "playwright", label: "Playwright", defaultEnabled: true, transport: "builtin", url: "builtin://browser",
     blurb: "Built-in browser — navigate, snapshot, click links, fill search forms. On = agent tools live, no setup.",
-    toolsHint: "browser_navigate, browser_snapshot, browser_click, browser_type (GET forms). No JS/screenshot/logged-in session — that is the Remote extension, or set a hosted Playwright MCP endpoint in Settings to override.",
-    keyHint: "No key needed. Optional: paste a hosted Playwright MCP endpoint (https://…/mcp) in Settings to use real Chromium instead of the built-in browser.",
+    toolsHint: "browser_navigate, browser_snapshot, browser_click, browser_type (GET forms). Click/type ask for approval. No JS/screenshot/logged-in session in the built-in — that is the Remote extension (PLAYWRIGHT_BRIDGE=extension) or a hosted Playwright MCP endpoint in Settings, which overrides the built-in.",
+    keyHint: "No key needed. Optional: paste a hosted Playwright MCP endpoint (https://…/mcp) in Settings to use real Chromium — e.g. the companion bridge (companion/playwright-mcp-bridge.mjs) behind a tunnel, with its token as the API key here.",
   },
   {
     id: "kaggle", label: "Kaggle", defaultEnabled: true, transport: "http", url: "https://www.kaggle.com/mcp",
     blurb: "Datasets, competitions, notebooks and models.",
-    toolsHint: "search datasets/competitions, download files…",
-    keyHint: "Kaggle API token as bearer key if the endpoint asks for auth.",
+    toolsHint: "76 tools: search datasets/competitions, leaderboards, download files… Kaggle sends no read-only annotations, so every call asks for approval first.",
+    keyHint: "Lists tools keyless (verified 2026-12-22). Add a Kaggle API token as bearer key for account/download/write tools.",
   },
   {
     id: "neon", label: "Neon", defaultEnabled: false, transport: "http", url: "https://mcp.neon.tech/mcp",
     blurb: "Neon Postgres projects, branches and SQL.",
     toolsHint: "list projects, run SQL, create branch…",
-    keyHint: "Neon API key as bearer key.",
+    keyHint: "Required: Neon API key as bearer key (keyless initialize returns 401, verified 2026-12-22).",
   },
   {
     id: "context7", label: "Context7", defaultEnabled: true, transport: "http", url: "https://mcp.context7.com/mcp",
     blurb: "Up-to-date library documentation for coding.",
-    toolsHint: "resolve-library-id, get-library-docs…",
-    keyHint: "Works keyless (verified initialize/tools). Optional Context7 API key for higher limits.",
+    toolsHint: "resolve-library-id, query-docs (both read-only).",
+    keyHint: "Works keyless (verified initialize/tools/list 2026-12-22). Optional Context7 API key for higher limits.",
   },
   {
     id: "rube", label: "Rube", defaultEnabled: false, transport: "http", url: "https://rube.app/mcp",
     blurb: "Composio Rube — hundreds of app tools behind one MCP.",
     toolsHint: "search tools, execute app actions…",
-    keyHint: "Rube/Composio API key as bearer key.",
+    keyHint: "Rube/Composio API key as bearer key. Keyless initialize timed out twice 2026-12-22 (20s and 45s) — add a key before testing; endpoint may require auth to respond.",
   },
   {
-    id: "firecrawl", label: "Firecrawl", defaultEnabled: true, transport: "http", url: "https://mcp.firecrawl.dev/v2/mcp",
+    id: "firecrawl", label: "Firecrawl", defaultEnabled: false, transport: "http", url: "https://mcp.firecrawl.dev/v2/mcp",
     blurb: "Web scraping, crawling and search for the agent.",
-    toolsHint: "firecrawl_scrape, firecrawl_search, firecrawl_crawl…",
-    keyHint: "Firecrawl API key as bearer key.",
+    toolsHint: "firecrawl_scrape, firecrawl_search, firecrawl_parse (read-only).",
+    keyHint: "Lists tools keyless, but keyless calls hit a daily limit fast (verified 2026-12-22) — add a Firecrawl API key as bearer key, then flip it on.",
   },
   {
     id: "supabase", label: "Supabase", defaultEnabled: false, transport: "http", url: "https://mcp.supabase.com/mcp",
     blurb: "Supabase projects, tables, SQL and edge functions.",
     toolsHint: "list tables, execute SQL, apply migration…",
-    keyHint: "Supabase personal access token as bearer key.",
+    keyHint: "Required: Supabase personal access token as bearer key (keyless initialize returns 401, verified 2026-12-22).",
   },
 ] as const;
 

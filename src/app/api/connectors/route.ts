@@ -26,7 +26,7 @@ async function requireSession(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const session = await requireSession(request);
   if (!session) return Response.json({ error: "Sign in first." }, { status: 401 });
-  const vault = await readVault();
+  const vault = await readVault(session.ownerKey);
   // Deployment env credentials belong to the owner: only admins see
   // them as connected; other users connect their own account/key.
   const access = await getBillingStatus(session).catch(() => null);
@@ -36,7 +36,11 @@ export async function GET(request: NextRequest) {
     // How Connect works for this entry, Muse-style:
     // oauth -> provider login/workspace/permissions/grant/callback;
     // api-key -> paste a key (encrypted, live-tested where wired).
-    connectMethod: OAUTH_PROVIDERS[c.id] ? "oauth" : "api-key",
+    // Unsupported OAuth entries (Evernote OAuth1) use the paste-token
+    // path; showing one-tap Connect would bounce forever on needs-setup.
+    connectMethod:
+      OAUTH_PROVIDERS[c.id] && !OAUTH_PROVIDERS[c.id].unsupported ? "oauth" : "api-key",
+    unsupported: OAUTH_PROVIDERS[c.id]?.unsupported ?? null,
     oauthReady: oauthReady(c.id),
     // Setup internals (env names, redirect URIs) stay server-side; the
     // client only needs to know whether one-tap login is ready.
@@ -49,7 +53,7 @@ export async function GET(request: NextRequest) {
         ? vault[c.id].verified
           ? "connected"
           : "saved-unverified"
-        : OAUTH_PROVIDERS[c.id] && !oauthReady(c.id)
+        : OAUTH_PROVIDERS[c.id] && !OAUTH_PROVIDERS[c.id].unsupported && !oauthReady(c.id)
           ? "needs-setup"
           : "needs-login",
   }));
@@ -68,14 +72,14 @@ export async function POST(request: NextRequest) {
   if (!def) return Response.json({ error: "Unknown connector." }, { status: 400 });
 
   if (body.action === "test") {
-    const key = await getConnectorKey(def.id);
+    const key = await getConnectorKey(def.id, session.ownerKey);
     if (!key) return Response.json({ error: "Not connected." }, { status: 400 });
     const result = await testConnector(def.id, key);
     // Do not re-save an OAuth entry as an api-key entry: that would drop
     // its refresh token, expiry, and account label from the vault.
-    const existing = (await readVault())[def.id];
+    const existing = (await readVault(session.ownerKey))[def.id];
     if (result.verified && existing?.kind !== "oauth") {
-      await saveConnectorKey(def.id, key, true);
+      await saveConnectorKey(def.id, key, true, session.ownerKey);
     }
     return Response.json({ ok: result.verified, note: result.note });
   }
@@ -84,12 +88,12 @@ export async function POST(request: NextRequest) {
   // access token (encrypted server-side). Core connectors also live-test.
   const apiKey = body.apiKey?.trim();
   if (!apiKey) return Response.json({ error: "Paste an API key to connect." }, { status: 400 });
-  const existingEntry = (await readVault())[def.id];
+  const existingEntry = (await readVault(session.ownerKey))[def.id];
   if (existingEntry?.kind === "oauth" && body.action !== "replace") {
     return Response.json({ error: "Already connected by login grant. Disconnect first to switch to an API key." }, { status: 409 });
   }
   const result = await testConnector(def.id, apiKey);
-  await saveConnectorKey(def.id, apiKey, result.verified);
+  await saveConnectorKey(def.id, apiKey, result.verified, session.ownerKey);
   return Response.json({ ok: true, verified: result.verified, note: result.note });
 }
 
@@ -98,6 +102,6 @@ export async function DELETE(request: NextRequest) {
   if (!session) return Response.json({ error: "Sign in first." }, { status: 401 });
   const body = (await request.json().catch(() => ({}))) as { id?: string };
   if (!body.id) return Response.json({ error: "Missing id." }, { status: 400 });
-  await removeConnector(body.id);
+  await removeConnector(body.id, session.ownerKey);
   return Response.json({ ok: true });
 }

@@ -1,43 +1,30 @@
 import "server-only";
 
-/**
- * Admin / unlimited allowlist — shared by Anthony Uncensored and
- * Freechat Uncensored (same codebase, env-branded deployments).
- *
- * Screened as admin, unlimited out the gate (no free-quota wall, no
- * subscription needed):
- *   - Anthony's Gmail accounts on file (below)
- *   - Selena (admin) — no email on file yet, so none is invented here.
- *     Seat hers via the ADMIN_EMAILS env var (comma-separated) in both
- *     Vercel projects, or add it below once Anthony confirms the address.
- *   - Lily Maestas — both confirmed Gmail accounts below.
- *
- * Extra admins can always be added without a deploy:
- *   ADMIN_EMAILS="a@example.com,b@example.com"
- *   UNLIMITED_EMAILS="c@example.com"   (alias, same effect)
- *   LILY_ADMIN_EMAIL="…"               (Lily, once confirmed)
- */
+// Drop-in replacement for src/lib/admin-allowlist.ts.
+// Same allowlist + normalization as deployed, PLUS the verified-email gate.
+//
+// SECURITY (the reason for this patch): admin was granted on email match
+// alone (billing.ts getBillingStatus, /api/token role:"admin"). With
+// Supabase "Confirm email" OFF, anyone can register an allowlisted address
+// (e.g. an Anthony/Lily Gmail) with a password they choose and immediately
+// receive unlimited access + an admin KMS token. Admin now requires a
+// VERIFIED email: Supabase email_confirmed_at (confirmation link clicked,
+// or Google/OAuth sign-in, which Supabase marks confirmed) or Better Auth
+// emailVerified. Turn "Confirm email" ON in both Supabase projects too —
+// defense in depth, and it stops unverified squatting on real addresses.
+
 export const ADMIN_ALLOWLIST: readonly string[] = [
-  // Anthony Maestas — Gmail accounts on file
   "willow.rain.llc@gmail.com",
   "antmaestas19@gmail.com",
   "anthony.c.maestas19@gmail.com",
-  // Lily Maestas — confirmed by Anthony 2026-12-22
   "lilycronin9995@gmail.com",
   "lilydiane1995@gmail.com",
   // Selena — admin, email pending confirmation (use ADMIN_EMAILS).
 ];
 
-/** People Anthony asked to screen as admin whose email is still needed. */
 export const ADMIN_PENDING_ASK: readonly string[] = ["Selena"];
 
-/**
- * Canonical form for comparison: lowercase/trim, and for Gmail /
- * Googlemail addresses dots in the local part are ignored by Google,
- * so "willowrainllc@" and "willow.rain.llc@" are the same account.
- * Plus-tags are NOT stripped — an unverified "+tag" signup must not
- * inherit admin.
- */
+/** Gmail dots ignored; plus-tags NOT stripped (see deployed original). */
 export function normalizeAdminEmail(email: string | null | undefined): string {
   const value = (email ?? "").trim().toLowerCase();
   const at = value.lastIndexOf("@");
@@ -64,11 +51,33 @@ function envAdminEmails(): string[] {
     .filter(Boolean);
 }
 
-/** True when this signed-in email is screened as admin / unlimited. */
+/**
+ * Email-only match. KEEP for display/copy only — never grant access or a
+ * role from this alone. Use isVerifiedAdminUser for every gate.
+ */
 export function isAdminEmail(email: string | null | undefined): boolean {
   if (!email) return false;
   const target = normalizeAdminEmail(email);
   if (!target.includes("@")) return false;
   const allowlist = [...ADMIN_ALLOWLIST, ...envAdminEmails()];
   return allowlist.some((entry) => normalizeAdminEmail(entry) === target);
+}
+
+export interface AdminCheckUser {
+  email: string | null | undefined;
+  /** Must be literally true — undefined/false never grants admin. */
+  emailVerified?: boolean | null;
+}
+
+/** The only admin gate call sites should use. */
+export function isVerifiedAdminUser(user: AdminCheckUser | null | undefined): boolean {
+  if (!user || user.emailVerified !== true) return false;
+  return isAdminEmail(user.email);
+}
+
+/** Convenience for AppSession-shaped objects. */
+export function isAdminSession(
+  session: { user: AdminCheckUser } | null | undefined,
+): boolean {
+  return isVerifiedAdminUser(session?.user);
 }

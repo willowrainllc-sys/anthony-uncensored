@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { resolveSession } from "@/lib/session";
 import { OAUTH_PROVIDERS, oauthCreds } from "@/lib/connectors-oauth";
 import { saveOAuthTokens } from "@/lib/connectors-vault";
+import { cookieDomainForHost, oauthRedirectUri, verifyShopifyHmac } from "@/lib/oauth-helpers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,9 +24,13 @@ export async function GET(
     const res = NextResponse.redirect(
       new URL(`/connectors?${query}`, request.url),
     );
-    res.cookies.delete(`au-oauth-state-${id}`);
-    res.cookies.delete(`au-oauth-shop-${id}`);
-    res.cookies.delete(`au-oauth-pkce-${id}`);
+    const domain = cookieDomainForHost(request.headers.get("host"));
+    for (const name of [`au-oauth-state-${id}`, `au-oauth-shop-${id}`, `au-oauth-pkce-${id}`]) {
+      res.cookies.set(name, "", {
+        httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 0,
+        ...(domain ? { domain } : {}),
+      });
+    }
     return res;
   };
   const session = await resolveSession(request.headers);
@@ -58,25 +63,13 @@ export async function GET(
   ) {
     return back(`error=${encodeURIComponent(id)}-shop`);
   }
-  const canonical = (() => {
-    const env = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-    if (env) { try { return new URL(env).origin; } catch { /* fall through */ } }
-    const u = new URL(request.url);
-    if (u.hostname.startsWith("www.")) u.hostname = u.hostname.slice(4);
-    return u.origin;
-  })();
-  const redirectUri = `${canonical}/api/connectors/oauth/${id}/callback`;
+  const redirectUri = oauthRedirectUri(request.url, id);
   // Shopify signs callbacks: verify HMAC over sorted params (minus hmac)
   // with the app secret, timing-safe, and shop must match the cookie.
   if (id === "shopify") {
-    const params = new URLSearchParams(request.nextUrl.searchParams);
-    const hmac = params.get("hmac") || "";
-    params.delete("hmac");
-    params.sort();
-    const digest = crypto.createHmac("sha256", creds.clientSecret)
-      .update(params.toString()).digest("hex");
-    const ok = hmac.length === digest.length &&
-      crypto.timingSafeEqual(Buffer.from(hmac), Buffer.from(digest));
+    // Raw k=v join per Shopify docs; URLSearchParams.toString() would
+    // percent-encode values and break valid callbacks.
+    const ok = verifyShopifyHmac(request.nextUrl.searchParams, creds.clientSecret);
     const shopParam = (request.nextUrl.searchParams.get("shop") || "").toLowerCase();
     if (!ok || shopParam !== `${shop}.myshopify.com`) {
       return back(`error=${encodeURIComponent(id)}-hmac`);
@@ -126,6 +119,7 @@ export async function GET(
   if (!label && provider.userinfoUrl) {
     try {
       const res = await fetch(provider.userinfoUrl, {
+        method: provider.userinfoMethod ?? "GET",
         headers: { Authorization: `Bearer ${data.access_token as string}` },
         cache: "no-store",
       });
@@ -152,7 +146,7 @@ export async function GET(
       : undefined,
     scope: typeof data.scope === "string" ? data.scope : undefined,
     label,
-  });
+  }, session.ownerKey);
 
   return back(`connected=${encodeURIComponent(id)}`);
 }

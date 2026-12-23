@@ -5,12 +5,13 @@ import { isDatabaseConfigured } from "./db-url";
 import { purchases, type Purchase } from "./billing-schema";
 import type { AppSession } from "./session";
 import { SITE } from "./branding";
-import { isAdminEmail } from "./admin-allowlist";
+import { isAdminSession } from "./admin-allowlist";
 
-/** Days of full access every new account gets before a subscription is required. */
-export const TRIAL_DAYS = 0; // No trial: freemium 10 free chats/day, then $15/month.
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+// Locked model, both apps only: NO trial, no card upfront.
+// Free = 10 chats + 5 images/day; Pro = $15.00/month unlimited.
+// Do not add trial_period_days to Checkout or to either Stripe price.
+/** @deprecated No trial exists; kept at 0 for any legacy importer. */
+export const TRIAL_DAYS = 0;
 
 /** The single paid plan. Prices are in the provider's smallest unit (US cents). */
 const isFreechat = SITE.name.startsWith("Freechat");
@@ -60,23 +61,18 @@ export interface BillingStatus {
   degraded?: boolean;
 }
 
-function trialEndFrom(createdAt: Date | string | undefined | null) {
-  if (!createdAt) return null;
-  const start = createdAt instanceof Date ? createdAt : new Date(createdAt);
-  if (Number.isNaN(start.getTime())) return null;
-  return new Date(start.getTime() + TRIAL_DAYS * DAY_MS);
-}
-
 /**
- * Open the gates briefly while the purchases table can't be reached. Locking
- * every signed-in user out because the billing store is down is worse than
- * honouring the free trial until the database recovers.
+ * Billing store unreachable: fall back to the FREE plan, never unlimited.
+ * Chat/generate enforce the 10-chat / 5-image daily quota for every reason
+ * except "subscribed"/"admin", so degraded mode grants no paid access.
+ * (Reason "trial" is the legacy internal name for the free plan; there is
+ * no trial period and trialEndsAt is always null.)
  */
-function degradedStatus(session: AppSession): BillingStatus {
+function degradedStatus(_session: AppSession): BillingStatus {
   return {
     hasAccess: true,
     reason: "trial",
-    trialEndsAt: trialEndFrom(session.user.createdAt),
+    trialEndsAt: null,
     subscription: null,
     degraded: true,
   };
@@ -101,7 +97,7 @@ export async function getBillingStatus(
   // Admin allowlist (Anthony's Gmails on file, Selena/Lily via env once
   // confirmed): unlimited out the gate, before any database/subscription
   // check, on both Anthony and Freechat deployments.
-  if (isAdminEmail(session.user.email)) {
+  if (isAdminSession(session)) {
     return {
       hasAccess: true,
       reason: "admin",
