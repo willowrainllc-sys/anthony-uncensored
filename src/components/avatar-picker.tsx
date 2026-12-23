@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { AVATAR_KEY, AVATAR_LINEUP, type AvatarCharacter } from "@/lib/avatar-lineup";
 import { getAvatarPalette } from "@/lib/avatar-palette";
+import { SITE } from "@/lib/branding";
+import { LogoMark } from "@/components/brand";
 
 export function saveAvatar(c: AvatarCharacter) {
   try { localStorage.setItem(AVATAR_KEY, c.id); localStorage.removeItem(AVATAR_KEY + "-skipped"); } catch {}
@@ -20,7 +22,10 @@ export function useAvatarId() {
   return id;
 }
 export function ProfileAvatar({ size = 36, fallback = "?" }: { size?: number; fallback?: string }) {
-  const id = useAvatarId(); const c = AVATAR_LINEUP.find((a) => a.id === id);
+  const id = useAvatarId();
+  // FreeChat: no face/avatar lineup — live 3D hyper logo only.
+  if (SITE.isFreechat) return <span style={{ width: size, height: size, display: "inline-flex" }}><LogoMark className="size-full" /></span>;
+  const c = AVATAR_LINEUP.find((a) => a.id === id);
   if (!c) return <span>{fallback}</span>;
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={c.src} alt={c.name} width={size} height={size} className="rounded-full object-cover" style={{ width: size, height: size }} />;
@@ -44,6 +49,7 @@ function Grid({ onPick, current }: { onPick: (c: AvatarCharacter) => void; curre
 }
 export function AvatarPickerSection() {
   const current = useAvatarId(); const [msg, setMsg] = useState("");
+  if (SITE.isFreechat) return <section className="mt-6 rounded-2xl border border-border bg-card/60 p-4"><h2 className="text-sm font-bold">FreeChat hyper logo</h2><p className="mb-3 mt-1 text-xs text-muted-foreground">No face, no character lineup — FreeChat identity is the live 3D hyper logo.</p><div className="flex justify-center py-2"><LogoMark className="size-24" /></div></section>;
   return <section className="mt-6 rounded-2xl border border-border bg-card/60 p-4">
     <h2 className="text-sm font-bold">Profile pic — pick your 3D character</h2>
     <p className="mb-3 mt-1 text-xs text-muted-foreground">Native lineup. Tap one — it saves to your profile and the whole app recolors to match your character.</p>
@@ -54,6 +60,7 @@ export function AvatarPickerSection() {
 export function AvatarStartup() {
   const [open, setOpen] = useState(false); const [brand, setBrand] = useState("Anthony Uncensored");
   useEffect(() => {
+    if (SITE.isFreechat) return; // lineup is Anthony Uncensored only
     try {
       if (localStorage.getItem(AVATAR_KEY) || localStorage.getItem(AVATAR_KEY + "-skipped")) return;
     } catch { return; }

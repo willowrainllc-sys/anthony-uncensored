@@ -337,3 +337,29 @@ html[data-brand="freechat"] aside nav a,html[data-brand="freechat"] aside nav bu
 html[data-brand="freechat"] aside nav a:hover,html[data-brand="freechat"] aside nav button:hover{background:linear-gradient(90deg,rgba(191,255,0,.18),rgba(26,43,10,.55));color:#d9ff7a}
 html[data-brand="freechat"] .brand-btn{background:linear-gradient(135deg,#d9ff7a,#bfff00 55%,#8fdc00);color:#050705;border-color:rgba(217,255,122,.8);box-shadow:0 0 34px -6px rgba(191,255,0,.75),0 14px 34px -16px rgba(0,0,0,.9)}
 html[data-brand="freechat"] .cyber-grid{background-image:radial-gradient(circle,rgba(191,255,0,.35) 1px,transparent 1.5px);background-size:42px 42px}
+
+/* Avatar identity split + floating connectors + hyper-real polish (tasteful) */
+.fc-dock{position:fixed;right:max(.65rem,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:60;display:flex;flex-direction:column;gap:.55rem}
+.fc-orb{position:relative;display:flex;align-items:center;justify-content:flex-end;text-decoration:none}
+.fc-orb-core{width:44px;height:44px;border-radius:999px;display:grid;place-items:center;color:var(--foreground);background:radial-gradient(120% 120% at 28% 18%,rgba(255,255,255,.55),rgba(255,255,255,.10) 42%,rgba(0,0,0,.18) 100%),color-mix(in srgb,var(--card) 72%,transparent);border:1px solid color-mix(in srgb,var(--foreground) 18%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -10px 18px rgba(0,0,0,.22),0 14px 30px -12px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.04);backdrop-filter:blur(14px) saturate(1.35);-webkit-backdrop-filter:blur(14px) saturate(1.35);transition:transform .22s cubic-bezier(.2,.9,.25,1.4),box-shadow .22s}
+.fc-orb-core svg{width:21px;height:21px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.fc-orb:hover .fc-orb-core,.fc-orb:focus-visible .fc-orb-core{transform:translateX(-3px) scale(1.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 -10px 18px rgba(0,0,0,.18),0 18px 36px -12px rgba(0,0,0,.6),0 0 22px -6px var(--av-primary,#53a3ff)}
+.fc-orb-label{position:absolute;right:52px;white-space:nowrap;font-size:11px;font-weight:700;letter-spacing:.02em;padding:.32rem .6rem;border-radius:999px;color:var(--foreground);background:color-mix(in srgb,var(--card) 82%,transparent);border:1px solid color-mix(in srgb,var(--foreground) 14%,transparent);box-shadow:0 10px 24px -10px rgba(0,0,0,.55);backdrop-filter:blur(12px);opacity:0;transform:translateX(6px);pointer-events:none;transition:opacity .18s,transform .18s}
+.fc-orb:hover .fc-orb-label,.fc-orb:focus-visible .fc-orb-label{opacity:1;transform:none}
+html[data-brand="freechat"] .fc-orb-core{color:#d9ff7a;border-color:rgba(191,255,0,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -10px 18px rgba(0,0,0,.5),0 14px 30px -12px rgba(0,0,0,.8),0 0 20px -8px rgba(191,255,0,.8)}
+.fc-hyper-logo{position:relative;display:inline-block;perspective:420px;filter:drop-shadow(0 10px 18px rgba(0,0,0,.45)) drop-shadow(0 0 14px rgba(191,255,0,.35))}
+.fc-hyper-core{position:absolute;inset:9%;display:block;transform-style:preserve-3d;animation:fc-hyper-float 4.6s ease-in-out infinite}
+.fc-hyper-core svg{width:100%;height:100%;display:block}
+.fc-hyper-ring{position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(191,255,0,.55);border-top-color:rgba(217,255,122,.95);border-bottom-color:rgba(191,255,0,.12);transform-style:preserve-3d;pointer-events:none}
+.fc-hyper-ring-a{animation:fc-hyper-spin-a 7s linear infinite}
+.fc-hyper-ring-b{inset:5%;border-color:rgba(217,255,122,.35);border-left-color:rgba(191,255,0,.9);animation:fc-hyper-spin-b 10s linear infinite reverse}
+.fc-hyper-node{position:absolute;width:12%;height:12%;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff,#d9ff7a 38%,#7fb800 78%);box-shadow:0 0 12px rgba(191,255,0,.85),inset 0 -2px 4px rgba(0,0,0,.35)}
+.fc-hyper-node-a{top:2%;right:10%;animation:fc-hyper-orbit 5.2s ease-in-out infinite}
+.fc-hyper-node-b{bottom:5%;left:4%;width:9%;height:9%;animation:fc-hyper-orbit 6.4s ease-in-out -2s infinite reverse}
+.fc-hyper-shine{position:absolute;inset:12% 18% auto 16%;height:34%;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,0));filter:blur(3px);pointer-events:none}
+@keyframes fc-hyper-float{0%,100%{transform:rotateY(-9deg) rotateX(4deg) translateY(0)}50%{transform:rotateY(11deg) rotateX(-3deg) translateY(-4%)}}
+@keyframes fc-hyper-spin-a{from{transform:rotateX(68deg) rotateZ(0)}to{transform:rotateX(68deg) rotateZ(360deg)}}
+@keyframes fc-hyper-spin-b{from{transform:rotateY(64deg) rotateZ(0)}to{transform:rotateY(64deg) rotateZ(360deg)}}
+@keyframes fc-hyper-orbit{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-35%,55%) scale(1.18)}}
+@media (prefers-reduced-motion:reduce){.fc-hyper-core,.fc-hyper-ring,.fc-hyper-node{animation:none}.fc-orb-core{transition:none}}
+@media (max-width:640px){.fc-dock{top:auto;bottom:max(6.2rem,env(safe-area-inset-bottom));transform:none}.fc-orb-core{width:40px;height:40px}}

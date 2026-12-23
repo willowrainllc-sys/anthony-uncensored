@@ -3,13 +3,19 @@ import { SITE } from "@/lib/branding";
 
 export function LogoMark({ className }: { className?: string }) {
   if (SITE.isFreechat) {
+    // No face: live 3D hyper logo — layered neural orb, CSS 3D rings/nodes,
+    // specular glass core. Animated, reduced-motion safe (globals.css).
     return (
-      <svg viewBox="0 0 64 64" role="img" aria-label="FreeChat logo" className={cn("shrink-0", className)} xmlns="http://www.w3.org/2000/svg">
-        <defs><linearGradient id="fc-neural" x1="6" y1="6" x2="58" y2="58"><stop stopColor="#d9ff7a"/><stop offset=".55" stopColor="#bfff00"/><stop offset="1" stopColor="#5d7a1e"/></linearGradient></defs>
-        <path d="M32 5c7 0 10 5 16 7 7 2 11 7 11 14 0 8-6 11-8 18-2 8-8 15-19 15S13 52 10 43C7 35 5 31 5 24 5 14 12 12 18 9c5-3 8-4 14-4Z" fill="url(#fc-neural)"/>
-        <path d="M43 23a13 13 0 1 0 0 18" fill="none" stroke="#050705" strokeWidth="7" strokeLinecap="round"/>
-        <circle cx="17" cy="18" r="3" fill="#050705"/><circle cx="50" cy="42" r="3.4" fill="#d9ff7a"/><circle cx="43" cy="15" r="2.4" fill="#050705"/>
-      </svg>
+      <span role="img" aria-label="FreeChat live 3D hyper logo" className={cn("fc-hyper-logo shrink-0", className)}>
+        <span className="fc-hyper-ring fc-hyper-ring-a" aria-hidden="true" />
+        <span className="fc-hyper-ring fc-hyper-ring-b" aria-hidden="true" />
+        <span className="fc-hyper-core" aria-hidden="true">
+          <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="fc-neural" x1="6" y1="6" x2="58" y2="58"><stop stopColor="#d9ff7a"/><stop offset=".55" stopColor="#bfff00"/><stop offset="1" stopColor="#5d7a1e"/></linearGradient></defs><path d="M32 5c7 0 10 5 16 7 7 2 11 7 11 14 0 8-6 11-8 18-2 8-8 15-19 15S13 52 10 43C7 35 5 31 5 24 5 14 12 12 18 9c5-3 8-4 14-4Z" fill="url(#fc-neural)"/><path d="M43 23a13 13 0 1 0 0 18" fill="none" stroke="#050705" strokeWidth="7" strokeLinecap="round"/><circle cx="17" cy="18" r="3" fill="#050705"/><circle cx="50" cy="42" r="3.4" fill="#d9ff7a"/><circle cx="43" cy="15" r="2.4" fill="#050705"/></svg>
+        </span>
+        <span className="fc-hyper-node fc-hyper-node-a" aria-hidden="true" />
+        <span className="fc-hyper-node fc-hyper-node-b" aria-hidden="true" />
+        <span className="fc-hyper-shine" aria-hidden="true" />
+      </span>
     );
   }
   return (
