@@ -20,7 +20,7 @@ import { detectMediaIntent } from "./media-intent";
 export function resolveModelOptions(): ModelOption[] {
   const chutesReady = Boolean(envValue("CHUTES_API_KEY"));
   const openrouterReady = Boolean(envValue("OPENROUTER_API_KEY"));
-  const veniceReady = Boolean(envValue("VENICE_API_KEY"));
+  const ollamaReady = Boolean(envValue("OLLAMA_URL"));
 
   return MODEL_CATALOG.map((model) => {
     let status: ModelOption["status"];
@@ -28,8 +28,6 @@ export function resolveModelOptions(): ModelOption[] {
       status = chutesReady ? "ready" : "needs-key";
     } else if (model.provider === "openrouter") {
       status = openrouterReady ? "ready" : "needs-key";
-    } else if (model.provider === "venice") {
-      status = veniceReady ? "ready" : "needs-key";
     } else if (model.modality === "video") {
       // Animated-video route runs keyless; Pollinations key unlocks Wan/Seedance.
       status = "ready";
@@ -37,6 +35,8 @@ export function resolveModelOptions(): ModelOption[] {
       // Keyless fallback chain (chat) and free Sana (images) run without keys;
       // a Hugging Face key in Connectors unlocks exact hosted models.
       status = "ready";
+    } else if (model.provider === "local") {
+      status = ollamaReady ? "ready" : "local";
     } else {
       status = "local";
     }
@@ -98,7 +98,7 @@ export function routeAutoMessage(
     // Prefer real open-weight uncensored hosts when their key is present, then
     // the included Ideavo model, then Hugging Face, then the free fallback.
     const pick = (special?: (c: ModelOption) => boolean) => {
-      for (const provider of ["chutes", "openrouter", "venice", "ideavo", "huggingface", "free"] as const) {
+      for (const provider of ["chutes", "openrouter", "local", "ideavo", "huggingface", "free"] as const) {
         const group = chats.filter((c) => c.provider === provider);
         if (group.length === 0) continue;
         return (special && group.find(special)) ?? group[0];

@@ -70,7 +70,6 @@ export async function GET(request: NextRequest) {
     IDEAVO_MODEL: Boolean(process.env.IDEAVO_MODEL?.trim()),
     CHUTES_API_KEY: Boolean(process.env.CHUTES_API_KEY?.trim()),
     OPENROUTER_API_KEY: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
-    VENICE_API_KEY: Boolean(process.env.VENICE_API_KEY?.trim()),
     SUPABASE_URL: Boolean(process.env.SUPABASE_URL?.trim()),
     SUPABASE_ANON_KEY: Boolean(process.env.SUPABASE_ANON_KEY?.trim()),
     STRIPE_SECRET_KEY: Boolean(process.env.STRIPE_SECRET_KEY?.trim()),

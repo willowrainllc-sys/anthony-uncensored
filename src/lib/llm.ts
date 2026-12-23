@@ -24,6 +24,24 @@ export class ModelUnavailableError extends Error {
 
 const HF_ROUTER = "https://router.huggingface.co/v1";
 
+/**
+ * Local map from a catalogue HF repo id to the Ollama tag `pull.sh` creates.
+ * OLLAMA_MODEL overrides it for a single custom endpoint.
+ */
+const OLLAMA_ALIASES: Record<string, string> = {
+  "huihui-ai/DeepSeek-R1-Distill-Qwen-32B-abliterated":
+    "huihui_ai/deepseek-r1-abliterated:32b",
+  "huihui-ai/Qwen2.5-32B-Instruct-abliterated":
+    "huihui_ai/qwen2.5-abliterate:32b",
+  "huihui-ai/Qwen2.5-Coder-32B-Instruct-abliterated":
+    "huihui_ai/qwen2.5-coder-abliterate:32b",
+};
+
+function ollamaBaseUrl(raw: string) {
+  const url = raw.trim().replace(/\/+$/, "");
+  return /\/v1$/.test(url) ? url : `${url}/v1`;
+}
+
 export function getHfToken() {
   return (
     envValue("HUGGINGFACE_API_KEY") ||
@@ -93,26 +111,26 @@ export function resolveChatTarget(model: ModelOption): ChatTarget {
     };
   }
 
-  if (model.provider === "venice") {
-    const apiKey = envValue("VENICE_API_KEY");
-    if (!apiKey) {
-      throw new ModelUnavailableError(
-        `${model.label} needs a Venice API key. Add VENICE_API_KEY to the environment or paste a key in Connectors → Venice AI.`,
-        "MODEL_NEEDS_KEY",
-      );
-    }
-    return {
-      baseUrl: envValue("VENICE_BASE_URL") || "https://api.venice.ai/api/v1",
-      apiKey,
-      model: model.id,
-    };
-  }
-
   if (model.provider === "free") {
     throw new ModelUnavailableError(
       `${model.label} is served by the public free fallback, not the OpenAI-compatible router.`,
       "MODEL_FREE_FALLBACK",
     );
+  }
+
+  if (model.provider === "local") {
+    const endpoint = envValue("OLLAMA_URL");
+    if (!endpoint) {
+      throw new ModelUnavailableError(
+        `${model.label} needs a GPU runtime. Start vLLM/Ollama on a GPU host and set OLLAMA_URL to its OpenAI-compatible endpoint.`,
+        "MODEL_LOCAL_ONLY",
+      );
+    }
+    return {
+      baseUrl: ollamaBaseUrl(endpoint),
+      apiKey: envValue("OLLAMA_API_KEY") || "ollama",
+      model: envValue("OLLAMA_MODEL") || OLLAMA_ALIASES[model.id] || model.id,
+    };
   }
 
   throw new ModelUnavailableError(

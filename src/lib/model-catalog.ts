@@ -10,7 +10,6 @@ export type ModelModality = "chat" | "image" | "video";
 /** Where a model actually runs. */
 export type ModelProvider =
   | "ideavo"
-  | "venice"
   | "chutes"
   | "openrouter"
   | "huggingface"
@@ -70,73 +69,6 @@ export const MODEL_CATALOG: readonly ModelDefinition[] = [
     tag: "uncensored",
   },
 
-  // --- Venice uncensored -------------------------------------------------
-  // Real Venice model IDs, verified against GET https://api.venice.ai/api/v1/models.
-  // Each is an abliterated/uncensored build with a public Hugging Face source.
-  {
-    id: "venice-uncensored-1-2",
-    label: "Venice Uncensored 1.2",
-    modality: "chat",
-    provider: "venice",
-    blurb: "Unfiltered chat and roleplay. Dolphin-Mistral 24B Venice Edition, 128k context.",
-    tag: "uncensored",
-  },
-  {
-    id: "deepseek-v4-1-flash-1017-uncensored",
-    label: "DeepSeek V4.1 Flash Uncensored",
-    modality: "chat",
-    provider: "venice",
-    blurb: "Abliterated DeepSeek V4.1 Flash — vision, code and reasoning, 1M context.",
-    tag: "uncensored",
-  },
-  {
-    id: "deepseek-v4-1-flash-1214-unrestricted",
-    label: "DeepSeek V4.1 1214 Unrestricted",
-    modality: "chat",
-    provider: "venice",
-    blurb: "OBLITERATUS build. Cheapest uncensored vision model, 1M context.",
-    tag: "uncensored",
-  },
-  {
-    id: "glm-5-3-flash-uncensored",
-    label: "GLM 5.3 Flash Uncensored",
-    modality: "chat",
-    provider: "venice",
-    blurb: "Abliterated GLM 5.3 Flash for coding and agents. Vision, 1M context.",
-    tag: "uncensored",
-  },
-  {
-    id: "abliteration-abliterated-model-large-flash-v2",
-    label: "Abliterated Large Flash v2",
-    modality: "chat",
-    provider: "venice",
-    blurb: "Abliteration AI multimodal model — images, code, reasoning, 1M context.",
-    tag: "abliterated",
-  },
-  {
-    id: "abliteration-abliterated-model-large-v2",
-    label: "Abliterated Large V2",
-    modality: "chat",
-    provider: "venice",
-    blurb: "Abliteration AI reasoning model with always-on deep thinking, 1M context.",
-    tag: "abliterated",
-  },
-  {
-    id: "obliteratus-kimi-k3-1-pro",
-    label: "Obliteratus Kimi K3.1 Pro",
-    modality: "chat",
-    provider: "venice",
-    blurb: "Uncensored Kimi K3.1 Pro for long-horizon coding and agentic work.",
-    tag: "uncensored",
-  },
-  {
-    id: "venice-uncensored-role-play",
-    label: "Venice Role Play Uncensored",
-    modality: "chat",
-    provider: "venice",
-    blurb: "Tuned for immersive roleplay and open-ended creative writing, 128k.",
-    tag: "uncensored",
-  },
   {
     id: "NousResearch/Hermes-4-405B",
     label: "Hermes 4 · 405B",
@@ -191,11 +123,19 @@ export const MODEL_CATALOG: readonly ModelDefinition[] = [
 
   // --- Open-weight uncensored (OpenRouter) -------------------------------
   {
-    id: "cognitivecomputations/dolphin-mistral-24b-venice-edition",
-    label: "Dolphin Mistral 24B Venice",
+    id: "thedrummer/cydonia-24b-v4.1",
+    label: "Cydonia 24B",
     modality: "chat",
     provider: "openrouter",
-    blurb: "The real Dolphin Venice uncensored weights — open-ended chat and roleplay.",
+    blurb: "Uncensored 24B open weights tuned for creative writing and roleplay.",
+    tag: "uncensored",
+  },
+  {
+    id: "sao10k/l3-lunaris-8b",
+    label: "Lunaris 8B",
+    modality: "chat",
+    provider: "openrouter",
+    blurb: "Fast uncensored 8B open weights — light, cheap general chat.",
     tag: "uncensored",
   },
 
@@ -206,6 +146,22 @@ export const MODEL_CATALOG: readonly ModelDefinition[] = [
     modality: "chat",
     provider: "local",
     blurb: "Exact abliterated weights. Needs your own vLLM/Ollama GPU endpoint — not served by any shared key.",
+    tag: "self-host",
+  },
+  {
+    id: "huihui-ai/Qwen2.5-32B-Instruct-abliterated",
+    label: "Qwen2.5 32B abliterated",
+    modality: "chat",
+    provider: "local",
+    blurb: "Exact abliterated weights via Ollama (huihui_ai/qwen2.5-abliterate:32b).",
+    tag: "self-host",
+  },
+  {
+    id: "huihui-ai/Qwen2.5-Coder-32B-Instruct-abliterated",
+    label: "Qwen2.5 Coder 32B abliterated",
+    modality: "chat",
+    provider: "local",
+    blurb: "Abliterated coding weights via Ollama (huihui_ai/qwen2.5-coder-abliterate:32b).",
     tag: "self-host",
   },
 
