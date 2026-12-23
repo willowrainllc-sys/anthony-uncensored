@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
 import { resolveSession } from "@/lib/session";
 import { OAUTH_PROVIDERS, oauthCreds } from "@/lib/connectors-oauth";
 import { saveOAuthTokens } from "@/lib/connectors-vault";
@@ -16,21 +17,46 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const back = (query: string) =>
-    NextResponse.redirect(new URL(`/connectors?${query}`, request.url));
+  // Clear the one-time state/shop cookies on EVERY exit, not just success,
+  // so a failed attempt cannot be replayed or leak into the next attempt.
+  const back = (query: string) => {
+    const res = NextResponse.redirect(
+      new URL(`/connectors?${query}`, request.url),
+    );
+    res.cookies.delete(`au-oauth-state-${id}`);
+    res.cookies.delete(`au-oauth-shop-${id}`);
+    return res;
+  };
   const session = await resolveSession(request.headers);
   if (!session) return back(`error=${encodeURIComponent(id)}-signin`);
   const provider = OAUTH_PROVIDERS[id];
   const creds = oauthCreds(id);
   if (!provider || !creds) return back(`error=${encodeURIComponent(id)}-setup`);
 
+  // Provider-side denial/error (e.g. ?error=access_denied) is not a state
+  // failure; report it distinctly instead of misleading "-state".
+  if (request.nextUrl.searchParams.get("error")) {
+    return back(`error=${encodeURIComponent(id)}-denied`);
+  }
   const code = request.nextUrl.searchParams.get("code");
   const state = request.nextUrl.searchParams.get("state");
   const expected = request.cookies.get(`au-oauth-state-${id}`)?.value;
-  if (!code || !state || !expected || state !== expected) {
+  const stateOk =
+    Boolean(state && expected) &&
+    state!.length === expected!.length &&
+    crypto.timingSafeEqual(Buffer.from(state!), Buffer.from(expected!));
+  if (!code || !stateOk) {
     return back(`error=${encodeURIComponent(id)}-state`);
   }
   const shop = request.cookies.get(`au-oauth-shop-${id}`)?.value || "";
+  // A {shop} token URL with a missing/tampered shop cookie would POST the
+  // client secret to a malformed or attacker-chosen myshopify host.
+  if (
+    provider.tokenUrl.includes("{shop}") &&
+    !/^[a-z0-9][a-z0-9-]*$/.test(shop)
+  ) {
+    return back(`error=${encodeURIComponent(id)}-shop`);
+  }
   const redirectUri = new URL(
     `/api/connectors/oauth/${id}/callback`,
     request.url,
@@ -91,16 +117,16 @@ export async function GET(
     accessToken: data.access_token as string,
     refreshToken:
       typeof data.refresh_token === "string" ? data.refresh_token : undefined,
+    // Some providers send expires_in as a numeric string.
     expiresAt:
-      typeof data.expires_in === "number"
-        ? Date.now() + data.expires_in * 1000
-        : undefined,
+      data.expires_in != null &&
+      data.expires_in !== "" &&
+      Number.isFinite(Number(data.expires_in))
+      ? Date.now() + Number(data.expires_in) * 1000
+      : undefined,
     scope: typeof data.scope === "string" ? data.scope : undefined,
     label,
   });
 
-  const res = back(`connected=${encodeURIComponent(id)}`);
-  res.cookies.delete(`au-oauth-state-${id}`);
-  res.cookies.delete(`au-oauth-shop-${id}`);
-  return res;
+  return back(`connected=${encodeURIComponent(id)}`);
 }

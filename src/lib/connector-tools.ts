@@ -46,6 +46,16 @@ async function http(
   if (auth === "xi") headers["xi-api-key"] = token;
   const res = await fetch(url, { ...init, headers, cache: "no-store" });
   const data = await res.json().catch(() => ({}));
+  // Slack-style APIs return HTTP 200 with { ok: false, error: "…" }.
+  if (
+    data &&
+    typeof data === "object" &&
+    (data as Record<string, unknown>).ok === false
+  ) {
+    throw new Error(
+      `Provider returned ok:false: ${JSON.stringify(data).slice(0, 200)}`,
+    );
+  }
   if (!res.ok) {
     throw new Error(
       `Provider returned ${res.status}: ${JSON.stringify(data).slice(0, 200)}`,

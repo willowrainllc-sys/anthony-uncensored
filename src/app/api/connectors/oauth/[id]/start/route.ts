@@ -26,10 +26,19 @@ export async function GET(
       new URL(`/connectors?error=${encodeURIComponent(id)}-setup`, request.url),
     );
   }
+  // Accept "mystore", "mystore.myshopify.com", or a pasted URL host.
+  // Previously the suffix was stripped character-by-character, turning
+  // "mystore.myshopify.com" into the nonexistent shop "mystoremyshopifycom".
   const shop = (request.nextUrl.searchParams.get("shop") || "")
     .toLowerCase()
-    .replace(/[^a-z0-9-]/g, "");
-  if (provider.authorizeUrl.includes("{shop}") && !shop) {
+    .trim()
+    .replace(/^https?:\/\//, "")
+    .split("/")[0]
+    .replace(/\.myshopify\.com$/, "");
+  if (
+    provider.authorizeUrl.includes("{shop}") &&
+    !/^[a-z0-9][a-z0-9-]*$/.test(shop)
+  ) {
     return NextResponse.redirect(
       new URL(`/connectors?error=${encodeURIComponent(id)}-shop`, request.url),
     );
@@ -44,7 +53,9 @@ export async function GET(
   authorize.searchParams.set("redirect_uri", redirectUri);
   authorize.searchParams.set("response_type", "code");
   if (provider.scopes.length) {
-    authorize.searchParams.set("scope", provider.scopes.join(" "));
+    // Shopify and Slack expect comma-separated scopes; OAuth2 default is space.
+    const separator = id === "shopify" || id === "slack" ? "," : " ";
+    authorize.searchParams.set("scope", provider.scopes.join(separator));
   }
   authorize.searchParams.set("state", state);
   for (const [k, v] of Object.entries(provider.authorizeParams ?? {})) {

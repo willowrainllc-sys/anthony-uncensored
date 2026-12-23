@@ -5,7 +5,6 @@ import {
   API_KEY_URLS,
   OAUTH_PROVIDERS,
   oauthReady,
-  oauthSetupEnv,
 } from "@/lib/connectors-oauth";
 import {
   envConnected,
@@ -34,7 +33,8 @@ export async function GET(request: NextRequest) {
     // api-key -> paste a key (encrypted, live-tested where wired).
     connectMethod: OAUTH_PROVIDERS[c.id] ? "oauth" : "api-key",
     oauthReady: oauthReady(c.id),
-    oauthSetupEnv: OAUTH_PROVIDERS[c.id] && !oauthReady(c.id) ? oauthSetupEnv(c.id) : [],
+    // Setup internals (env names, redirect URIs) stay server-side; the
+    // client only needs to know whether one-tap login is ready.
     mcpUrl: OAUTH_PROVIDERS[c.id]?.mcpUrl ?? null,
     apiKeyUrl: API_KEY_URLS[c.id] ?? null,
     accountLabel: vault[c.id]?.label ?? null,
@@ -66,7 +66,12 @@ export async function POST(request: NextRequest) {
     const key = await getConnectorKey(def.id);
     if (!key) return Response.json({ error: "Not connected." }, { status: 400 });
     const result = await testConnector(def.id, key);
-    if (result.verified) await saveConnectorKey(def.id, key, true);
+    // Do not re-save an OAuth entry as an api-key entry: that would drop
+    // its refresh token, expiry, and account label from the vault.
+    const existing = (await readVault())[def.id];
+    if (result.verified && existing?.kind !== "oauth") {
+      await saveConnectorKey(def.id, key, true);
+    }
     return Response.json({ ok: result.verified, note: result.note });
   }
 

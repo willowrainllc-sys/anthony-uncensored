@@ -26,6 +26,12 @@ export async function POST(request: NextRequest) {
     approved?: boolean;
   };
   if (!body.tool) return Response.json({ error: "Missing tool id." }, { status: 400 });
+  if (
+    body.args !== undefined &&
+    (typeof body.args !== "object" || body.args === null || Array.isArray(body.args))
+  ) {
+    return Response.json({ error: "args must be an object." }, { status: 400 });
+  }
   const outcome = await executeTool(body.tool, body.args ?? {}, {
     approved: body.approved === true,
   });
