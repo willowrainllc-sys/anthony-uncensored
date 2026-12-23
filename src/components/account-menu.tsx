@@ -6,6 +6,7 @@ import Link from "next/link";
 import { CreditCard, LogOut, Mail, Plug, User as UserIcon } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
+import { ProfileAvatar } from "@/components/avatar-picker";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -55,9 +56,9 @@ export function AccountMenu({
           variant="ghost"
           size="icon"
           aria-label="Account menu"
-          className="size-10 rounded-full border text-sm font-medium sm:size-9"
+          className="size-10 overflow-hidden rounded-full border p-0 text-sm font-medium sm:size-9"
         >
-          {initial || <UserIcon className="size-4" />}
+          <ProfileAvatar size={36} fallback={initial || "?"} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">

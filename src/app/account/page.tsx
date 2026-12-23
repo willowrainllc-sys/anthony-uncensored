@@ -8,6 +8,7 @@ import { GoogleSignInButton } from "@/components/google-sign-in";
 import { getBillingStatus, PLAN, formatPrice } from "@/lib/billing";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SettingsPanel } from "@/components/settings-panel";
+import { AvatarPickerSection } from "@/components/avatar-picker";
 
 export const metadata: Metadata = {
   title: "Account",
@@ -76,6 +77,7 @@ export default async function AccountPage() {
                   </button>
                 </form>
               </div>
+              <AvatarPickerSection />
               <SettingsPanel />
             </>
           ) : (

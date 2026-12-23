@@ -7,6 +7,8 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { ThemeProvider } from "@/components/theme-provider"
 import WebAd from "@/components/web-ad"
 import { NotificationCenter } from "@/components/notifications"
+import dynamic from "next/dynamic";
+const AvatarStartup = dynamic(() => import("@/components/avatar-picker").then((m) => m.AvatarStartup), { ssr: false });
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -147,6 +149,7 @@ export default function RootLayout({
             <WebAd />
             {children}
             <NotificationCenter />
+            <AvatarStartup />
           </TooltipProvider>
         </ThemeProvider>
         {/* WARNING FOR AGENT: DO NOT REMOVE THIS SCRIPT */}
