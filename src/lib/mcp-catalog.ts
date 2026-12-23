@@ -52,7 +52,7 @@ export const MCP_SERVERS: readonly McpServerDef[] = [
     keyHint: "Rube/Composio API key as bearer key.",
   },
   {
-    id: "firecrawl", label: "Firecrawl", defaultEnabled: false, transport: "http", url: "https://mcp.firecrawl.dev/v2/mcp",
+    id: "firecrawl", label: "Firecrawl", defaultEnabled: true, transport: "http", url: "https://mcp.firecrawl.dev/v2/mcp",
     blurb: "Web scraping, crawling and search for the agent.",
     toolsHint: "firecrawl_scrape, firecrawl_search, firecrawl_crawl…",
     keyHint: "Firecrawl API key as bearer key.",
