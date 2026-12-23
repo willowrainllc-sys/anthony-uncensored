@@ -4,7 +4,7 @@ import { resolveSession } from "@/lib/session";
 import { getBillingStatus } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { chatMessages } from "@/lib/chat-schema";
-import { generateImage } from "@/lib/media";
+import { generateImage, generateVideo } from "@/lib/media";
 import { quotaCookieValue, readQuota } from "@/lib/free-quota";
 
 export const runtime = "nodejs";
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "You used your 5 free images today. Upgrade to Pro for unlimited, or come back after midnight.", code: "FREE_IMAGE_LIMIT", quota }, { status: 402 });
   }
 
-  let body: { prompt?: unknown; size?: unknown; messageId?: unknown; model?: unknown };
+  let body: { prompt?: unknown; size?: unknown; messageId?: unknown; model?: unknown; kind?: unknown };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -51,6 +51,12 @@ export async function POST(request: NextRequest) {
     typeof body.model === "string" ? body.model.trim() : undefined;
 
   try {
+    if (body.kind === "video") {
+      const video = await generateVideo(prompt);
+      const res = Response.json({ ...video, kind: "video" });
+      if (!subscribed) res.headers.append("Set-Cookie", quotaCookieValue({ ...quota, imagesUsed: quota.imagesUsed + 1, imagesRemaining: Math.max(0, quota.imagesRemaining - 1) }, session.ownerKey));
+      return res;
+    }
     const image = await generateImage(prompt, size, requestedModel);
 
     if (session.kind === "better-auth" && typeof body.messageId === "string") {

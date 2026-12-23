@@ -140,26 +140,26 @@ export const MODEL_CATALOG: readonly ModelDefinition[] = [
   // --- Video ------------------------------------------------------------
   {
     id: "Wan-AI/Wan2.2-T2V-A14B",
-    label: "Wan 2.2 T2V",
+    label: "Wan 2.2 / Animated Video",
     modality: "video",
-    provider: "local",
-    blurb: "Disabled: needs a local ComfyUI/GPU runtime — not a trial block.",
+    provider: "free",
+    blurb: "Runs now as animated video from a generated frame. Add a Pollinations key in Connectors for real Wan/Seedance text-to-video.",
     tag: "video",
   },
   {
     id: "tencent/HunyuanVideo",
     label: "HunyuanVideo",
     modality: "video",
-    provider: "local",
-    blurb: "Disabled: needs a local ComfyUI/GPU runtime — not a trial block.",
+    provider: "free",
+    blurb: "Runs now as animated video from a generated frame. Add a Pollinations key in Connectors for real Wan/Seedance text-to-video.",
     tag: "video",
   },
   {
     id: "Lightricks/LTX-Video",
     label: "LTX-Video",
     modality: "video",
-    provider: "local",
-    blurb: "Disabled: needs a local ComfyUI/GPU runtime — not a trial block.",
+    provider: "free",
+    blurb: "Runs now as animated video from a generated frame. Add a Pollinations key in Connectors for real Wan/Seedance text-to-video.",
     tag: "video",
   },
 ] as const;

@@ -15,7 +15,7 @@ import {
 import { getSystemConfig } from "@/lib/system";
 import { readSettings, settingsPrompt } from "@/lib/user-settings";
 import { detectMediaIntent, extractPrompt } from "@/lib/media-intent";
-import { generateImage, getHfToken } from "@/lib/media";
+import { generateImage, generateVideo, getHfToken } from "@/lib/media";
 import { persistMedia } from "@/lib/storage";
 import {
   AUTO_ID,
@@ -34,6 +34,7 @@ import { createApproval } from "@/lib/notifications-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
 function sse(event: ChatStreamEvent) {
   return `data: ${JSON.stringify(event)}\n\n`;
@@ -67,11 +68,20 @@ function streamMedia({
       });
 
       if (kind === "video") {
-        send({
-          type: "delta",
-          text: "Video models (Wan 2.2, HunyuanVideo, LTX) are open source but run locally — Hugging Face's hosted inference doesn't serve text-to-video. Run one in ComfyUI and I can call it, or switch to an image model for a still.",
-        });
-        send({ type: "media", media: { kind, status: "failed", prompt } });
+        try {
+          const video = await generateVideo(prompt);
+          const stored = video.animated
+            ? await persistMedia(video.dataUrl, "images").catch(() => ({ src: video.dataUrl, stored: false }))
+            : { src: video.dataUrl, stored: false };
+          await append({ role: "assistant", content: `Generated video: ${prompt.slice(0, 120)} (${video.model})` }).catch(() => {});
+          send({ type: "media", media: { kind, status: "ready", prompt, src: stored.src, model: video.model } });
+          send({ type: "delta", text: video.animated
+            ? `Here's your video — animated from a generated frame (${video.model}). Tap Download video to save it as a file.`
+            : `Here's your video, generated with ${video.model}.` });
+        } catch (error) {
+          send({ type: "delta", text: `I couldn't generate that video. ${(error as Error).message}` });
+          send({ type: "media", media: { kind, status: "failed", prompt } });
+        }
         send({ type: "done" });
         controller.close();
         return;
@@ -239,8 +249,8 @@ export async function POST(request: NextRequest) {
   const withQuota = (res: Response, kind?: "image" | "video" | null) => {
     if (!subscribed) {
       const next = { ...quota, used: quota.used + 1, remaining: Math.max(0, quota.remaining - 1),
-        imagesUsed: kind === "image" ? quota.imagesUsed + 1 : quota.imagesUsed,
-        imagesRemaining: kind === "image" ? Math.max(0, quota.imagesRemaining - 1) : quota.imagesRemaining };
+        imagesUsed: kind ? quota.imagesUsed + 1 : quota.imagesUsed,
+        imagesRemaining: kind ? Math.max(0, quota.imagesRemaining - 1) : quota.imagesRemaining };
       res.headers.append("Set-Cookie", quotaCookieValue(next, session.ownerKey));
       res.headers.set("X-Free-Remaining", String(next.remaining));
       res.headers.set("X-Free-Images-Remaining", String(next.imagesRemaining));
@@ -400,15 +410,29 @@ export async function POST(request: NextRequest) {
     ));
   }
 
+  // Previous media prompt (for "another one" / "make it blue" follow-ups).
+  const prevMediaPrompt = (() => {
+    for (let i = messages.length - 2; i >= 0; i--) {
+      const m = messages[i];
+      if (m.role === "user" && detectMediaIntent(m.content)) return extractPrompt(m.content);
+      if (m.role === "assistant" && /generated (image|video)|Here's your (image|video)/i.test(m.content)) continue;
+    }
+    return null;
+  })();
+  // A clear image/video ask always generates — even when a chat model
+  // (e.g. DeepSeek) is explicitly picked. That was the Dec 22 bug: chat
+  // answered "I can't generate images" instead of routing to Sana/FLUX.
+  const intentKind = detectMediaIntent(lastUserMessage.content, prevMediaPrompt);
   const mediaKind: "image" | "video" | null =
-    decision?.modality === "image" || decision?.modality === "video"
-      ? decision.modality
-      : chosen?.modality === "image" || chosen?.modality === "video"
-        ? chosen.modality
-        : detectMediaIntent(lastUserMessage.content);
+    intentKind ??
+    (chosen?.modality === "image" || chosen?.modality === "video"
+      ? chosen.modality
+      : decision?.modality === "image" || decision?.modality === "video"
+        ? decision.modality
+        : null);
 
   if (mediaKind) {
-    if (mediaKind === "image" && !subscribed && quota.imagesRemaining <= 0) {
+    if (!subscribed && quota.imagesRemaining <= 0) {
       return Response.json({ error: "You used your 5 free images today. Upgrade to Pro for unlimited, or come back after midnight.", code: "FREE_IMAGE_LIMIT", quota }, { status: 402 });
     }
     const chosenImage =
@@ -417,7 +441,7 @@ export async function POST(request: NextRequest) {
         : options.find((o) => o.modality === "image" && o.status === "ready")?.id;
     return withQuota(streamMedia({
       kind: mediaKind,
-      prompt: extractPrompt(lastUserMessage.content),
+      prompt: extractPrompt(lastUserMessage.content, prevMediaPrompt),
       sessionId: persistedSessionId,
       hasToken: Boolean(getHfToken()),
       imageModel: chosenImage,

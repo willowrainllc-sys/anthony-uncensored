@@ -171,23 +171,39 @@ async function tryNvidia(prompt: string, size: number): Promise<GeneratedImage> 
 async function generateFreeImage(prompt: string, size: number): Promise<GeneratedImage> {
   const dim = Math.min(size, 768);
   let lastError = "";
-  // Classic Sana: 1 image / 45s per network, 402 FREE_LIMIT under load.
-  for (let attempt = 0; attempt < 3; attempt++) {
+  // Classic Sana: 1 image / 45s per network, 402 FREE_LIMIT with a
+  // "Retry after Ns" hint — wait exactly that long, then retry. Flux/turbo
+  // classic models share the same network window, so they are later attempts.
+  const models = ["sana", "sana", "flux", "turbo"];
+  for (let attempt = 0; attempt < models.length; attempt++) {
+    const model = models[attempt];
     const url =
       "https://image.pollinations.ai/prompt/" +
       encodeURIComponent(prompt) +
-      `?model=sana&width=${dim}&height=${dim}&nologo=true&enhance=true&seed=${(Date.now() + attempt) % 100000}`;
-    const response = await fetch(url, { cache: "no-store" });
-    if (response.ok) {
-      const contentType = response.headers.get("content-type");
-      if (contentType?.startsWith("image/")) {
-        return { dataUrl: toDataUrl(await response.arrayBuffer(), contentType), model: "sana (free public)", width: dim, height: dim };
+      `?model=${model}&width=${dim}&height=${dim}&nologo=true&enhance=true&referrer=anthonyuncensored.com&seed=${(Date.now() + attempt * 7919) % 100000}`;
+    try {
+      const response = await fetch(url, { cache: "no-store" });
+      if (response.ok) {
+        const contentType = response.headers.get("content-type");
+        if (contentType?.startsWith("image/")) {
+          return { dataUrl: toDataUrl(await response.arrayBuffer(), contentType), model: `${model} (free public)`, width: dim, height: dim };
+        }
+        lastError = "Free image model returned no image";
+      } else {
+        const body = await response.text().catch(() => "");
+        lastError = `Free image model returned ${response.status}`;
+        if (response.status === 402 && attempt < models.length - 1) {
+          const m = body.match(/Retry after\s*(\d+)s/i);
+          const wait = Math.min(50000, ((m ? parseInt(m[1], 10) : 20) + 2) * 1000);
+          await sleep(wait);
+          continue;
+        }
+        if (response.status >= 500 && attempt < models.length - 1) { await sleep(3000); continue; }
+        break;
       }
-      lastError = "Free image model returned no image";
-    } else {
-      lastError = `Free image model returned ${response.status}`;
-      if (response.status === 402 && attempt < 2) await sleep(16000);
-      else break;
+    } catch (e) {
+      lastError = (e as Error).message;
+      if (attempt < models.length - 1) await sleep(3000);
     }
   }
   throw new Error(lastError);
@@ -195,14 +211,13 @@ async function generateFreeImage(prompt: string, size: number): Promise<Generate
 
 async function tryAiHorde(prompt: string, size: number): Promise<GeneratedImage> {
   const key = envValue("AI_HORDE_API_KEY") || "0000000000";
-  const dim = Math.min(size, 1024);
+  const dim = Math.min(size, 512);
   const submit = await fetch("https://aihorde.net/api/v2/generate/async", {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: key, "Client-Agent": "AnthonyUncensored:1.0:image" },
     body: JSON.stringify({
       prompt,
-      params: { width: dim, height: dim, steps: 25, cfg_scale: 7 },
-      models: ["AlbedoBase XL (SDXL)", "ICBINP - I Can't Believe It's Not Photography", "Juggernaut XL"],
+      params: { width: dim, height: dim, steps: 20, cfg_scale: 7 },
       nsfw: true,
       censor_nsfw: false,
       r2: true,
@@ -211,13 +226,13 @@ async function tryAiHorde(prompt: string, size: number): Promise<GeneratedImage>
   });
   if (!submit.ok) throw new Error(`AI Horde HTTP ${submit.status}`);
   const { id } = (await submit.json()) as { id: string };
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 24; i++) {
     await sleep(5000);
     const check = await fetch(`https://aihorde.net/api/v2/generate/check/${id}`, { cache: "no-store" });
     const state = (await check.json().catch(() => ({}))) as { done?: boolean; faulted?: boolean };
     if (state.faulted) throw new Error("AI Horde job faulted");
     if (state.done) break;
-    if (i === 17) throw new Error("AI Horde queue timeout");
+    if (i === 23) throw new Error("AI Horde queue timeout");
   }
   const status = await fetch(`https://aihorde.net/api/v2/generate/status/${id}`, { cache: "no-store" });
   const payload = (await status.json()) as { generations?: { img?: string; model?: string }[] };
@@ -284,10 +299,61 @@ export async function generateImage(prompt: string, size = 1024, model?: string)
   throw new Error(errors.length > 0 ? `No image model could run. ${errors[0]}` : "No image model is configured.");
 }
 
+export interface GeneratedVideo {
+  /** mp4/webm data URL for real video models; image data URL for animated fallback. */
+  dataUrl: string;
+  model: string;
+  /** true when src is a still frame the client animates (Ken Burns + motion). */
+  animated: boolean;
+}
+
+const VIDEO_MODELS = (
+  envValue("POLLINATIONS_VIDEO_MODELS") ||
+  "alibaba/wan-2.2-fast,bytedance/seedance-1-pro-fast,alibaba/wan-2.6,lightricks/ltx-2.5-fast"
+).split(",").map((m) => m.trim()).filter(Boolean);
+
+/**
+ * Video route, built Dec 22: real text-to-video via Pollinations
+ * (Wan/Seedance/LTX, paid-only models) when a Pollinations key is seated
+ * in env/connectors; otherwise a working animated-video fallback — a
+ * generated Sana/FLUX frame the client plays as a motion video and can
+ * record/download as WebM/MP4. Never a dead "needs GPU" refusal.
+ */
+export async function generateVideo(prompt: string, duration = 5): Promise<GeneratedVideo> {
+  const cleanPrompt = prompt.slice(0, 1200);
+  if (/\b(child|children|kid|kids|minor|underage|teen|teenager|young girl|young boy|loli|shota)\b/i.test(cleanPrompt)) {
+    throw new Error("Video prompts must be adults only (18+).");
+  }
+  const key = envValue("POLLINATIONS_API_KEY") || (await getConnectorKey("pollinations").catch(() => null)) || "";
+  const errors: string[] = [];
+  if (key) {
+    for (const model of VIDEO_MODELS) {
+      try {
+        const url = "https://gen.pollinations.ai/video/" + encodeURIComponent(cleanPrompt) +
+          `?model=${encodeURIComponent(model)}&duration=${duration}`;
+        const response = await fetch(url, { headers: { Authorization: `Bearer ${key}` }, cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const ct = response.headers.get("content-type") || "video/mp4";
+        if (!ct.startsWith("video/")) throw new Error("no video returned");
+        const buf = await response.arrayBuffer();
+        if (buf.byteLength > 24 * 1024 * 1024) throw new Error("video too large to inline");
+        return { dataUrl: `data:${ct};base64,${Buffer.from(buf).toString("base64")}`, model: `${model} (Pollinations)`, animated: false };
+      } catch (e) { errors.push(`${model}: ${(e as Error).message}`); }
+    }
+  }
+  const frame = await generateImage(cleanPrompt + ", cinematic still frame, dramatic lighting, high detail", 768);
+  return {
+    dataUrl: frame.dataUrl,
+    model: `Animated video (${frame.model} frame + motion${key ? "; real video models failed: " + errors[0] : "; add a Pollinations key in Connectors for Wan/Seedance"})`,
+    animated: true,
+  };
+}
+
 export function getMediaConfig() {
   return {
     imageReady: true,
-    imageModels: [...IMAGE_MODELS, ...POLLINATIONS_MODELS, "sana (free public)", "AlbedoBase XL (SDXL) (AI Horde)"],
-    videoReady: false,
+    imageModels: [...IMAGE_MODELS, ...POLLINATIONS_MODELS, "sana (free public)", "AI Horde (anonymous)"],
+    videoReady: true,
+    videoModels: [...VIDEO_MODELS, "Animated video (Sana frame + motion)"],
   };
 }

@@ -7,6 +7,7 @@ import {
   type ModelOption,
 } from "./model-catalog";
 import { envValue } from "./env";
+import { detectMediaIntent } from "./media-intent";
 
 /**
  * Server-side availability resolution. A model is only offered as "ready" when
@@ -23,7 +24,8 @@ export function resolveModelOptions(): ModelOption[] {
   return MODEL_CATALOG.map((model) => {
     let status: ModelOption["status"];
     if (model.modality === "video") {
-      status = "local";
+      // Animated-video route runs keyless; Pollinations key unlocks Wan/Seedance.
+      status = "ready";
     } else if (model.provider === "ideavo" || model.provider === "huggingface" || model.provider === "free") {
       // Keyless fallback chain (chat) and free Sana (images) run without keys;
       // a Hugging Face key in Connectors unlocks exact hosted models.
@@ -43,9 +45,6 @@ export function defaultChatModelId() {
 
 const CODE_HINTS =
   /\b(code|function|bug|error|stack|compile|typescript|javascript|python|sql|regex|refactor|api|class|component|test|script|debug|deploy|docker|git|terminal|powershell)\b/i;
-const IMAGE_HINTS =
-  /\b(image|picture|photo|draw|drawing|illustration|render|painting|portrait|wallpaper|poster|logo|icon|sketch|artwork|art)\b/i;
-const VIDEO_HINTS = /\b(video|clip|animation|animate|movie|reel|footage|gif)\b/i;
 
 export interface RouteDecision {
   /** The concrete model id to use, or null when the auto-router must fall back. */
@@ -68,15 +67,17 @@ export function routeAutoMessage(
   const ready = (modality: ModelModality) =>
     options.filter((o) => o.modality === modality && o.status === "ready");
 
-  if (VIDEO_HINTS.test(message)) {
+  const intent = detectMediaIntent(message);
+  if (intent === "video") {
+    const video = ready("video")[0];
     return {
-      modelId: null,
+      modelId: video?.id ?? null,
       modality: "video",
-      reason: "Video needs a local runtime",
+      reason: "Chose video route (Wan/Seedance with key, animated fallback)",
     };
   }
 
-  if (IMAGE_HINTS.test(message)) {
+  if (intent === "image") {
     const image = ready("image")[0];
     if (image) {
       return {

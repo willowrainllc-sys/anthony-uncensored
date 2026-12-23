@@ -110,14 +110,109 @@ function MediaBody({ media }: { media: MediaAttachment }) {
       </figure>
     );
   }
+  if (media.src.startsWith("data:video/") || /\.(mp4|webm)(\?|$)/i.test(media.src)) {
+    return (
+      <figure className="space-y-1.5">
+        <video src={media.src} controls loop playsInline className="w-full rounded-xl border border-border" />
+        <figcaption className="text-xs text-muted-foreground">{media.prompt}{media.model ? ` · ${media.model}` : ""}</figcaption>
+      </figure>
+    );
+  }
+  return <AnimatedVideo media={media} />;
+}
+
+/** Animated-video route: plays a generated frame as a motion video
+ *  (zoom/pan/parallax particles/caption) and can record it to a real
+ *  WebM/MP4 file with MediaRecorder. Used when no real text-to-video
+ *  key (Pollinations Wan/Seedance) is seated. */
+function AnimatedVideo({ media }: { media: MediaAttachment }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [recording, setRecording] = useState(false);
+  const [fileUrl, setFileUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !media.src) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    let raf = 0;
+    const start = performance.now();
+    const draw = (now: number) => {
+      const t = ((now - start) / 1000) % 8;
+      const p = t / 8;
+      const W = canvas.width, H = canvas.height;
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+      if (img.complete && img.naturalWidth) {
+        const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight) * (1.08 + 0.18 * Math.sin(p * Math.PI));
+        const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale;
+        const dx = (W - dw) / 2 + Math.sin(p * Math.PI * 2) * W * 0.03;
+        const dy = (H - dh) / 2 + Math.cos(p * Math.PI * 2) * H * 0.02;
+        ctx.drawImage(img, dx, dy, dw, dh);
+      }
+      // drifting light particles for motion depth
+      ctx.save();
+      for (let i = 0; i < 40; i++) {
+        const x = ((i * 137.5 + t * (12 + i % 5 * 6)) % W);
+        const y = ((i * 89.3 + Math.sin(t + i) * 18) % H + H) % H;
+        ctx.globalAlpha = 0.12 + (i % 4) * 0.06;
+        ctx.fillStyle = "#fff";
+        ctx.beginPath(); ctx.arc(x, y, 1 + (i % 3), 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+      const grad = ctx.createLinearGradient(0, H * 0.78, 0, H);
+      grad.addColorStop(0, "rgba(0,0,0,0)"); grad.addColorStop(1, "rgba(0,0,0,0.72)");
+      ctx.fillStyle = grad; ctx.fillRect(0, H * 0.78, W, H * 0.22);
+      ctx.fillStyle = "#fff"; ctx.font = "600 22px system-ui, sans-serif";
+      const label = (media.prompt || "Generated video").slice(0, 64);
+      ctx.fillText(label, 18, H - 22, W - 36);
+      raf = requestAnimationFrame(draw);
+    };
+    img.onload = () => { raf = requestAnimationFrame(draw); };
+    img.src = media.src;
+    if (img.complete) raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [media.src, media.prompt]);
+
+  const download = async () => {
+    const canvas = canvasRef.current;
+    if (!canvas || recording) return;
+    try {
+      setRecording(true);
+      const stream = (canvas as HTMLCanvasElement & { captureStream(fps?: number): MediaStream }).captureStream(30);
+      const mime = ["video/mp4", "video/webm;codecs=vp9", "video/webm"].find((m) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m)) || "";
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const chunks: Blob[] = [];
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      const done = new Promise<void>((resolve) => { rec.onstop = () => resolve(); });
+      rec.start();
+      await new Promise((r) => setTimeout(r, 6000));
+      rec.stop();
+      await done;
+      const blob = new Blob(chunks, { type: mime || "video/webm" });
+      const url = URL.createObjectURL(blob);
+      setFileUrl(url);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `generated-video.${(mime || "video/webm").includes("mp4") ? "mp4" : "webm"}`;
+      a.click();
+    } catch {
+      toast.error("Video download is not supported in this browser.");
+    } finally { setRecording(false); }
+  };
+
   return (
-    <video
-      src={media.src}
-      controls
-      loop
-      playsInline
-      className="w-full rounded-xl border border-border"
-    />
+    <figure className="space-y-1.5">
+      <canvas ref={canvasRef} width={768} height={768} className="w-full rounded-xl border border-border bg-black" />
+      <figcaption className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span>{media.prompt}{media.model ? ` · ${media.model}` : ""}</span>
+        <button type="button" onClick={download} disabled={recording} className="rounded-md border border-border px-2 py-1 font-medium text-foreground disabled:opacity-50">
+          {recording ? "Recording video…" : "Download video"}
+        </button>
+        {fileUrl ? <a href={fileUrl} download className="underline">Save file</a> : null}
+      </figcaption>
+    </figure>
   );
 }
 
