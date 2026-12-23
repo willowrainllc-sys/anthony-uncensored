@@ -11,7 +11,9 @@ import { OAUTH_PROVIDERS, oauthCreds } from "./connectors-oauth";
  * This is per-browser storage until a durable DB table is available;
  * the UI labels it as such. No plaintext ever leaves the server.
  */
-const COOKIE = "au-connectors-vault";
+const COOKIE = "au-connectors-vault"; // legacy single-cookie vault (read-only migration)
+const ENTRY_PREFIX = "au-conn-"; // per-connector cookies: au-conn-<id>
+const entryCookie = (id: string) => `${ENTRY_PREFIX}${id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
 function key() {
   const secret =
@@ -36,24 +38,34 @@ export type Vault = Record<string, VaultEntry>;
 export async function readVault(): Promise<Vault> {
   const k = key();
   if (!k) return {};
-  const raw = (await cookies()).get(COOKIE)?.value;
-  if (!raw) return {};
-  try {
-    const [ivB, tagB, dataB] = raw.split(".");
-    const decipher = crypto.createDecipheriv(
-      "aes-256-gcm",
-      k,
-      Buffer.from(ivB, "base64url"),
-    );
-    decipher.setAuthTag(Buffer.from(tagB, "base64url"));
-    const plain = Buffer.concat([
-      decipher.update(Buffer.from(dataB, "base64url")),
-      decipher.final(),
-    ]).toString("utf8");
-    return JSON.parse(plain) as Vault;
-  } catch {
-    return {};
+  const store = await cookies();
+  const vault: Vault = {};
+  // Legacy single-cookie vault (pre-split). It silently overflowed the
+  // ~4KB cookie limit once a few OAuth grants landed — Gmail grant
+  // "Connected" toast but nothing persisted. Read it for migration;
+  // per-entry cookies below win.
+  const raw = store.get(COOKIE)?.value;
+  if (raw) {
+    try {
+      const [ivB, tagB, dataB] = raw.split(".");
+      const decipher = crypto.createDecipheriv("aes-256-gcm", k, Buffer.from(ivB, "base64url"));
+      decipher.setAuthTag(Buffer.from(tagB, "base64url"));
+      const plain = Buffer.concat([
+        decipher.update(Buffer.from(dataB, "base64url")),
+        decipher.final(),
+      ]).toString("utf8");
+      Object.assign(vault, JSON.parse(plain) as Vault);
+    } catch { /* legacy unreadable: per-entry cookies still load */ }
   }
+  for (const c of store.getAll()) {
+    if (!c.name.startsWith(ENTRY_PREFIX)) continue;
+    try {
+      const parsed = JSON.parse(Buffer.from(c.value, "base64url").toString("utf8")) as
+        { id?: string; entry?: VaultEntry };
+      if (parsed.id && parsed.entry?.enc) vault[parsed.id] = parsed.entry;
+    } catch { /* skip corrupt entry */ }
+  }
+  return vault;
 }
 
 function encryptValue(value: string) {
@@ -92,24 +104,25 @@ export function decryptValue(enc: string): string | null {
 export async function writeVault(vault: Vault) {
   const k = key();
   if (!k) throw new Error("Server encryption secret is not configured.");
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", k, iv);
-  const data = Buffer.concat([
-    cipher.update(JSON.stringify(vault), "utf8"),
-    cipher.final(),
-  ]);
-  const value = [
-    iv.toString("base64url"),
-    cipher.getAuthTag().toString("base64url"),
-    data.toString("base64url"),
-  ].join(".");
-  (await cookies()).set(COOKIE, value, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "lax",
-    path: "/",
+  const store = await cookies();
+  const opts = {
+    httpOnly: true, secure: true, sameSite: "lax" as const, path: "/",
     maxAge: 60 * 60 * 24 * 365,
-  });
+  };
+  // One cookie per connector entry (each ~0.5-1KB) instead of one
+  // vault cookie that browsers silently drop past ~4KB.
+  const keep = new Set<string>();
+  for (const [id, entry] of Object.entries(vault)) {
+    const name = entryCookie(id);
+    keep.add(name);
+    const value = Buffer.from(JSON.stringify({ id, entry }), "utf8").toString("base64url");
+    store.set(name, value, opts);
+  }
+  for (const c of store.getAll()) {
+    if (c.name.startsWith(ENTRY_PREFIX) && !keep.has(c.name)) store.delete(c.name);
+  }
+  // Migration complete once entries are split; drop the legacy cookie.
+  if (store.get(COOKIE)) store.delete(COOKIE);
 }
 
 export async function saveConnectorKey(id: string, apiKey: string, verified: boolean) {
