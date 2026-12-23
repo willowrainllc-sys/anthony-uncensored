@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bell, Blocks, Cpu, GraduationCap, MessageSquarePlus, MessagesSquare, MonitorSmartphone, Newspaper, Trash2, X } from "lucide-react";
+import { Bell, Blocks, Cpu, GraduationCap, MessageSquarePlus, MessagesSquare, Mail, MonitorSmartphone, Newspaper, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BrandLockup } from "@/components/brand";
@@ -85,6 +85,9 @@ export function Sidebar({
             <Newspaper className="size-4" /> Feed
           </a>
           <a href="/connectors" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">Connectors</a>
+          <a href="/agent" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
+            <Mail className="size-4" /> Agent &amp; mail
+          </a>
           <a href="/remote" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
             <MonitorSmartphone className="size-4" /> Remote
           </a>
