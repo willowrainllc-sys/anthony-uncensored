@@ -13,6 +13,7 @@ import {
   Send,
   Settings,
   Mic,
+  Monitor,
   Square,
   Terminal as TerminalIcon,
 } from "lucide-react";
@@ -464,11 +465,11 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="z-10 border-b border-border bg-card/85 backdrop-blur-xl">
-          <div className="flex w-full items-center justify-between gap-3 px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] sm:px-4 sm:py-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <LogoMark className="size-8 sm:size-9" />
+          <div className="flex w-full items-center justify-between gap-2 px-2.5 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] sm:px-4 sm:py-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <LogoMark className="size-7 shrink-0 sm:size-9" />
               <div className="min-w-0">
-                <h1 className="truncate font-display text-sm font-semibold tracking-[0.08em] text-foreground">
+                <h1 className="truncate font-display text-[11px] font-semibold tracking-[0.02em] sm:text-sm sm:tracking-[0.08em] text-foreground">
                   {SITE.name}
                 </h1>
                 <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -478,7 +479,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
               </div>
             </div>
             {SITE.isFreechat ? (<div className="hidden items-center gap-1 rounded-full border border-border bg-muted/60 p-1 sm:flex" role="tablist" aria-label="Mode"><span className="rounded-full bg-lime-400 px-3 py-1 text-xs font-semibold text-black">Chat</span><a href="/connectors" className="rounded-full px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground">Work</a></div>) : null}
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
               <Button
                 variant={terminalOpen ? "secondary" : "ghost"}
                 size="icon"
@@ -489,6 +490,7 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
               >
                 <TerminalIcon className="size-5" />
               </Button>
+              <Link href="/agent" aria-label="Open agent computer" title="Agent computer" className="inline-flex size-9 items-center justify-center rounded-md text-foreground hover:bg-muted sm:size-10"><Monitor className="size-5" /></Link>
               <Button
                 variant="ghost"
                 size="icon"
