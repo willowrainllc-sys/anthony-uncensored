@@ -23,6 +23,23 @@ export interface JsonRpcMessage {
   error?: { code?: number; message?: string };
 }
 
+/**
+ * Obscura (verified 0.2.9, 38 tools) sends no readOnlyHint annotations,
+ * so without this map every call would ask for approval. Only tools
+ * that cannot change page/account state are listed; click, fill, type,
+ * press_key, select_option, fill_form, evaluate, cookie/storage writes
+ * and tab create/close stay approval-gated. Stripped/authorized use:
+ * the companion bridge never passes --stealth and always --obey-robots.
+ */
+export const OBSCURA_READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
+  "browser_navigate", "browser_snapshot", "browser_markdown",
+  "browser_links", "browser_interactive_elements", "browser_search",
+  "browser_detect_forms", "browser_get_attribute", "browser_count",
+  "browser_extract", "browser_tab_list", "browser_network_requests",
+  "browser_console_messages", "browser_wait_for", "browser_wait_for_text",
+  "browser_screenshot", "browser_pdf",
+]);
+
 /** Write approval is fail-closed: anything not explicitly read-only asks. */
 export function needsApproval(tool: Pick<McpTool, "readOnly">): boolean {
   return tool.readOnly !== true;
@@ -176,6 +193,8 @@ export interface McpClientOptions {
   url: string;
   apiKey?: string | null;
   label?: string;
+  /** Catalogue id (e.g. "obscura") for known read-only tool maps. */
+  serverId?: string;
   fetchFn?: FetchFn;
   timeoutMs?: number;
   protocolVersion?: string;
@@ -187,6 +206,7 @@ export class McpHttpClient {
   readonly url: string;
   private readonly apiKey: string | null;
   private readonly label: string;
+  private readonly serverId?: string;
   private readonly fetchFn: FetchFn;
   private readonly timeoutMs: number;
   private readonly requestedProtocol: string;
@@ -199,6 +219,7 @@ export class McpHttpClient {
     this.url = assertSafeMcpUrl(opts.url).toString();
     this.apiKey = opts.apiKey ?? null;
     this.label = opts.label ?? "MCP server";
+    this.serverId = opts.serverId;
     this.fetchFn = opts.fetchFn ?? fetch;
     this.timeoutMs = opts.timeoutMs ?? 30_000;
     this.requestedProtocol = opts.protocolVersion ?? "2025-03-26";
@@ -322,8 +343,12 @@ export class McpHttpClient {
           name,
           description:
             typeof t.description === "string" ? t.description : undefined,
-          readOnly: (t.annotations as { readOnlyHint?: boolean } | undefined)
-            ?.readOnlyHint,
+          readOnly:
+            (t.annotations as { readOnlyHint?: boolean } | undefined)
+              ?.readOnlyHint ??
+            (this.serverId === "obscura" && OBSCURA_READ_ONLY_TOOLS.has(name)
+              ? true
+              : undefined),
           inputSchema: t.inputSchema,
         });
       }

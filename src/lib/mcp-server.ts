@@ -160,7 +160,7 @@ async function httpClient(
   id: string, route: { label: string; url: string }, ownerKey?: string,
 ) {
   const apiKey = await getConnectorKey(mcpVaultId(id), ownerKey);
-  return new McpHttpClient({ url: route.url, apiKey, label: route.label });
+  return new McpHttpClient({ url: route.url, apiKey, label: route.label, serverId: id });
 }
 
 export async function listMcpTools(

@@ -30,6 +30,12 @@ export const MCP_SERVERS: readonly McpServerDef[] = [
     keyHint: "No key needed. Optional: paste a hosted Playwright MCP endpoint (https://…/mcp) in Settings to use real Chromium — e.g. the companion bridge (companion/playwright-mcp-bridge.mjs) behind a tunnel, with its token as the API key here.",
   },
   {
+    id: "obscura", label: "Obscura (AI browser)", defaultEnabled: false, transport: "http", url: null,
+    blurb: "Obscura headless AI browser (38 tools: navigate, snapshot, markdown, links, forms, tabs, screenshot). Authorized/public pages only — stripped build: no stealth, obeys robots.txt.",
+    toolsHint: "browser_navigate/snapshot/markdown/links/search run read-only; click/fill/type/evaluate/cookies/storage ask for approval. Obscura is a local binary and cannot run inside Vercel — run the companion bridge on your computer or a team tower, tunnel it, and paste the https endpoint in Settings.",
+    keyHint: "Run public/companion/obscura-mcp-bridge.mjs (spawns obscura --obey-robots mcp --http on loopback, never --stealth), tunnel ONLY the bridge, then paste https://<tunnel>/mcp here and the bridge token as the API key. Flip Obscura on and hit Test.",
+  },
+  {
     id: "kaggle", label: "Kaggle", defaultEnabled: true, transport: "http", url: "https://www.kaggle.com/mcp",
     blurb: "Datasets, competitions, notebooks and models.",
     toolsHint: "76 tools: search datasets/competitions, leaderboards, download files… Kaggle sends no read-only annotations, so every call asks for approval first.",

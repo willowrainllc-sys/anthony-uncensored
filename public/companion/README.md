@@ -41,3 +41,27 @@ run **only** if you start it with shell explicitly enabled
 - Pairing codes are one-time and expire in 10 minutes. Device tokens
   are stored hashed server-side; treat the extension/companion token
   like a password for that device.
+
+## Obscura AI browser (MCP)
+
+Obscura is the team's AI browser: a local headless browser with 38 MCP
+tools (navigate, snapshot, markdown, links, forms, tabs, screenshot).
+It cannot run inside Vercel, so run the bridge on your computer or a
+team tower:
+
+```sh
+node obscura-mcp-bridge.mjs --obscura /path/to/obscura
+cloudflared tunnel --url http://127.0.0.1:8934   # or: tailscale funnel 8934
+```
+
+Then in Anthony/FreeChat: MCP panel → **Obscura (AI browser)** →
+Settings: endpoint `https://<your-tunnel-host>/mcp`, API key = the
+bridge token it prints. Save, flip it on, Test lists 38 tools.
+Read tools run directly; click/fill/type/evaluate/cookies ask for
+approval first.
+
+Stripped/authorized-only: the bridge always runs Obscura with
+`--obey-robots` and refuses `--stealth` / identity / proxy /
+private-network flags. Public pages and sites you own or are
+authorized to automate only — no bot-protection evasion. Never tunnel
+Obscura directly; it has no auth, the bridge token is the lock.
