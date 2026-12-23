@@ -6,12 +6,21 @@ export interface ChatMessage {
 }
 
 export interface ChatStreamEvent {
-  type: "delta" | "error" | "done" | "session" | "media";
+  type: "delta" | "error" | "done" | "session" | "media" | "browser";
   text?: string;
   message?: string;
   sessionId?: string;
   /** Human label of the model that produced this reply. */
   model?: string;
+  browser?: {
+    status: "loading" | "done" | "failed";
+    url: string;
+    task?: string;
+    title?: string;
+    excerpt?: string;
+    links?: { text: string; href: string }[];
+    steps?: string[];
+  };
   media?: {
     kind: "image" | "video";
     status: "pending" | "ready" | "failed";

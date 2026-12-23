@@ -16,6 +16,11 @@ import {
   Monitor,
   Square,
   Terminal as TerminalIcon,
+  X,
+  ArrowLeft,
+  ArrowRight,
+  RotateCw,
+  MoreHorizontal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -40,10 +45,88 @@ interface MediaAttachment {
   model?: string;
 }
 
+interface BrowserTask {
+  status: "loading" | "done" | "failed";
+  url: string;
+  task?: string;
+  title?: string;
+  excerpt?: string;
+  links?: { text: string; href: string }[];
+  steps?: string[];
+}
+
 interface Message {
   role: "user" | "assistant";
   content: string;
   media?: MediaAttachment[];
+  browser?: BrowserTask;
+}
+
+/** In-chat browser popup — own-brand chrome, user's picked avatar. */
+function BrowserPopup({ browser, onStop }: { browser: BrowserTask; onStop: () => void }) {
+  const [closed, setClosed] = useState(false);
+  const [handedBack, setHandedBack] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [avatar, setAvatar] = useState<string | null>(null);
+  useEffect(() => {
+    try { setAvatar(localStorage.getItem("au-avatar-character")); } catch { /* private mode */ }
+  }, []);
+  if (closed) return null;
+  const host = (() => { try { return new URL(browser.url).host; } catch { return browser.url; } })();
+  if (handedBack) {
+    return (
+      <button type="button" onClick={() => setHandedBack(false)} className="mb-2 flex w-full items-center gap-2 rounded-xl border border-border bg-muted/40 px-3 py-2 text-left text-xs text-muted-foreground hover:text-foreground">
+        <Monitor className="size-4 shrink-0" />
+        <span className="truncate">{SITE.shortName} Browser · {browser.title || host} — tap to reopen</span>
+      </button>
+    );
+  }
+  return (
+    <div className="mb-3 overflow-hidden rounded-2xl border border-border bg-card shadow-lg" role="region" aria-label={`${SITE.name} browser`}>
+      <div className="flex items-center gap-2 bg-neutral-950 px-2.5 py-2 text-white">
+        <button type="button" aria-label="Close browser" onClick={() => setClosed(true)} className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"><X className="size-4" /></button>
+        <span className="min-w-0 flex-1 truncate rounded-full bg-white/10 px-3 py-2 text-center text-xs">{host}</span>
+        <button type="button" onClick={() => setHandedBack(true)} className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold ${SITE.isFreechat ? "bg-lime-400 text-black" : "bg-sky-500 text-white"}`}>Hand back</button>
+        <div className="relative shrink-0">
+          <button type="button" aria-label="Browser options" onClick={() => setMenu((v) => !v)} className="inline-flex size-9 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"><MoreHorizontal className="size-4" /></button>
+          {menu ? (
+            <button type="button" onClick={() => { setMenu(false); onStop(); }} className="absolute right-0 top-11 z-10 flex items-center gap-2 whitespace-nowrap rounded-xl bg-neutral-800 px-4 py-2.5 text-sm font-medium text-red-400 shadow-xl">
+              <X className="size-4 rounded-full bg-red-500/20 p-0.5" /> Stop task
+            </button>
+          ) : null}
+        </div>
+      </div>
+      <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-muted-foreground">
+        <ArrowLeft className="size-4" /><ArrowRight className="size-4 opacity-40" />
+        <span className="min-w-0 flex-1 truncate text-center text-xs">{browser.url}</span>
+        <RotateCw className={`size-4 ${browser.status === "loading" ? "animate-spin" : ""}`} />
+      </div>
+      {browser.status === "loading" ? (
+        <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+          {avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={`/avatars/${avatar}.webp`} alt="" className="size-24 rounded-full object-cover" />
+          ) : <LogoMark className="size-20" />}
+          <p className="text-lg font-semibold">{SITE.shortName} Browser</p>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading browser…</p>
+          {browser.steps?.length ? <p className="text-xs text-muted-foreground">{browser.steps[browser.steps.length - 1]}</p> : null}
+        </div>
+      ) : (
+        <div className="space-y-2 px-4 py-3">
+          <p className="text-sm font-semibold">{browser.title || host}</p>
+          {browser.steps?.length ? <p className="text-xs text-muted-foreground">{browser.steps.join(" → ")}</p> : null}
+          {browser.excerpt ? <p className="line-clamp-4 text-sm text-muted-foreground">{browser.excerpt}</p> : null}
+          {browser.links?.length ? (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {browser.links.filter((l) => l.text).slice(0, 6).map((l, i) => (
+                <a key={i} href={l.href} target="_blank" rel="noreferrer" className="rounded-full border border-border bg-muted/50 px-2.5 py-1 text-xs hover:text-foreground">{l.text.slice(0, 40)}</a>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
 }
 
 interface ChatProps {
@@ -421,6 +504,14 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
               }
               return next;
             });
+          } else if (parsed.type === "browser" && parsed.browser) {
+            const browser = parsed.browser;
+            setMessages((current) => {
+              const next = [...current];
+              const last = next[next.length - 1];
+              if (last?.role === "assistant") next[next.length - 1] = { ...last, browser };
+              return next;
+            });
           } else if (parsed.type === "error") {
             throw new Error(parsed.message ?? "The model returned an error.");
           }
@@ -589,12 +680,13 @@ export function Chat({ name, tagline, user, imageEnabled, hasAccess, planLabel }
                         : "px-1 py-1 break-words"
                     }
                   >
+                    {message.browser ? <BrowserPopup browser={message.browser} onStop={stop} /> : null}
                     {message.media?.map((media, mediaIndex) => (
                       <MediaBody key={mediaIndex} media={media} />
                     ))}
                     {message.content ? (
                       <MessageBody content={message.content} />
-                    ) : message.media?.length ? null : (
+                    ) : message.media?.length || message.browser ? null : (
                       <p className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="size-4 animate-spin" />
                         Thinking…

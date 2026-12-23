@@ -337,25 +337,72 @@ export async function POST(request: NextRequest) {
       ? options.find((o) => o.id === decision.modelId) ?? null
       : null);
 
-  // Natural browser intent: "open/browse/read https://…" runs the
-  // built-in Playwright browser tool without /mcp syntax.
-  const browseMatch = lastUserMessage.content.trim().match(
-    /^(?:please\s+)?(?:open|browse|visit|read|fetch|go to)\s+(https?:\/\/\S+)\s*$/i,
-  );
-  if (browseMatch) {
-    let text: string;
-    try {
-      const outcome = await callMcpTool("playwright", "browser_navigate", { url: browseMatch[1] }, false, { ownerKey: session.ownerKey });
-      text = outcome.ok
-        ? `**Browser** result:\n\n\`\`\`json\n${JSON.stringify(outcome.result, null, 2).slice(0, 6000)}\n\`\`\``
-        : `**Browser** could not run: ${outcome.error}`;
-    } catch (error) {
-      text = `**Browser** could not run: ${(error as Error).message}`;
-    }
-    return withQuota(streamTextAnswer(
-      text, persistedSessionId, "MCP · playwright",
-      (message) => store.append(persistedSessionId, message),
-    ));
+  // Agent browser task: any browse/check/search ask with a URL (or a
+  // web-search ask) pops the browser up in chat and the agent handles
+  // it — navigate, follow a named link, read the page, answer from it.
+  const rawAsk = lastUserMessage.content.trim();
+  const urlInAsk = rawAsk.match(/https?:\/\/[^\s)]+/i)?.[0]?.replace(/[.,!?]+$/, "");
+  const searchAsk = rawAsk.match(/^(?:please\s+)?(?:search(?:\s+the\s+(?:web|internet))?(?:\s+for)?|look\s+up|google)\s+(.+)$/i);
+  const browseVerb = /\b(open|browse|visit|read|fetch|check|look at|go to|summar|what does|what is on|tell me|find|show me)\b/i.test(rawAsk);
+  const browseUrl = urlInAsk && (browseVerb || rawAsk === urlInAsk)
+    ? urlInAsk
+    : searchAsk
+      ? `https://html.duckduckgo.com/html/?q=${encodeURIComponent(searchAsk[1].trim())}`
+      : null;
+  if (browseUrl) {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (event: ChatStreamEvent) => controller.enqueue(encoder.encode(sse(event)));
+        send({ type: "session", sessionId: persistedSessionId, model: "Agent browser" });
+        send({ type: "browser", browser: { status: "loading", url: browseUrl, task: rawAsk, steps: [`Opening ${browseUrl}`] } });
+        let answer: string;
+        try {
+          const steps = [`Opened ${browseUrl}`];
+          let outcome = await callMcpTool("playwright", "browser_navigate", { url: browseUrl }, false, { ownerKey: session.ownerKey });
+          if (!outcome.ok) throw new Error(outcome.error ?? "Browser could not open that page.");
+          let page = outcome.result as { title?: string; text?: string; url?: string; links?: { text: string; href: string }[] };
+          // Follow a link the user named ("click More information…").
+          const clickAsk = rawAsk.match(/\b(?:click|follow|open)\s+(?:the\s+)?["“]([^"”]+)["”]/i)?.[1]
+            ?? rawAsk.match(/\bclick\s+(?:the\s+)?([\w ]{3,40}?)(?:\s+link)?(?:\s+and\b|\s*$)/i)?.[1];
+          if (clickAsk && page.links?.length) {
+            const link = page.links.find((l) => l.text.toLowerCase().includes(clickAsk.trim().toLowerCase()));
+            if (link) {
+              steps.push(`Clicked "${link.text}"`);
+              send({ type: "browser", browser: { status: "loading", url: link.href, task: rawAsk, steps } });
+              outcome = await callMcpTool("playwright", "browser_navigate", { url: link.href }, false, { ownerKey: session.ownerKey });
+              if (outcome.ok) page = outcome.result as typeof page;
+            }
+          }
+          const pageText = (page.text ?? "").slice(0, 6000);
+          send({ type: "browser", browser: {
+            status: "done", url: page.url ?? browseUrl, task: rawAsk,
+            title: page.title ?? "", excerpt: pageText.slice(0, 600),
+            links: (page.links ?? []).slice(0, 8).map((l) => ({ text: l.text, href: l.href })),
+            steps,
+          } });
+          // Answer the actual ask from the page, not a raw JSON dump.
+          try {
+            answer = await fetchFreeAnswer([
+              { role: "system", content: "You are an agent that just browsed a web page for the user. Answer their request using ONLY the page content provided. Be direct and concise. Never say you cannot browse — you just did. Cite the page title/URL." },
+              { role: "user", content: `Request: ${rawAsk}\n\nPage: ${page.title ?? ""} (${page.url ?? browseUrl})\n\n${pageText}` },
+            ]);
+          } catch {
+            answer = `**${page.title || "Page"}** — ${page.url ?? browseUrl}\n\n${pageText.slice(0, 1500)}`;
+          }
+        } catch (error) {
+          send({ type: "browser", browser: { status: "failed", url: browseUrl, task: rawAsk, excerpt: (error as Error).message } });
+          answer = `I opened the browser but couldn't finish that: ${(error as Error).message}`;
+        }
+        send({ type: "delta", text: answer });
+        await store.append(persistedSessionId, { role: "assistant", content: answer }).catch(() => {});
+        send({ type: "done" });
+        controller.close();
+      },
+    });
+    return withQuota(new Response(stream, {
+      headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" },
+    }));
   }
 
   // MCP agent tools: /mcp <server> <tool> {json} [approve], or
