@@ -347,7 +347,7 @@ export async function POST(request: NextRequest) {
   const browseUrl = urlInAsk && (browseVerb || rawAsk === urlInAsk)
     ? urlInAsk
     : searchAsk
-      ? `https://html.duckduckgo.com/html/?q=${encodeURIComponent(searchAsk[1].trim())}`
+      ? `https://www.bing.com/search?q=${encodeURIComponent(searchAsk[1].trim())}`
       : null;
   if (browseUrl) {
     const encoder = new TextEncoder();
