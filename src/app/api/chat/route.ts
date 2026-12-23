@@ -361,7 +361,7 @@ export async function POST(request: NextRequest) {
           const steps = [`Opened ${browseUrl}`];
           let outcome = await callMcpTool("playwright", "browser_navigate", { url: browseUrl }, false, { ownerKey: session.ownerKey });
           if (!outcome.ok) throw new Error(outcome.error ?? "Browser could not open that page.");
-          let page = outcome.result as { title?: string; text?: string; url?: string; links?: { text: string; href: string }[] };
+          let page = outcome.result as { title?: string; text?: string; url?: string; via?: string; screenshot?: string; links?: { text: string; href: string }[] };
           // Follow a link the user named ("click More information…").
           const clickAsk = rawAsk.match(/\b(?:click|follow|open)\s+(?:the\s+)?["“]([^"”]+)["”]/i)?.[1]
             ?? rawAsk.match(/\bclick\s+(?:the\s+)?([\w ]{3,40}?)(?:\s+link)?(?:\s+and\b|\s*$)/i)?.[1];
@@ -370,7 +370,11 @@ export async function POST(request: NextRequest) {
             if (link) {
               steps.push(`Clicked "${link.text}"`);
               send({ type: "browser", browser: { status: "loading", url: link.href, task: rawAsk, steps } });
-              outcome = await callMcpTool("playwright", "browser_navigate", { url: link.href }, false, { ownerKey: session.ownerKey });
+              // The user explicitly asked for this click in this message.
+              outcome = await callMcpTool("playwright", "browser_click", { url: page.url ?? browseUrl, text: link.text }, true, { ownerKey: session.ownerKey });
+              if (!outcome.ok) {
+                outcome = await callMcpTool("playwright", "browser_navigate", { url: link.href }, false, { ownerKey: session.ownerKey });
+              }
               if (outcome.ok) page = outcome.result as typeof page;
             }
           }
@@ -379,7 +383,7 @@ export async function POST(request: NextRequest) {
             status: "done", url: page.url ?? browseUrl, task: rawAsk,
             title: page.title ?? "", excerpt: pageText.slice(0, 600),
             links: (page.links ?? []).slice(0, 8).map((l) => ({ text: l.text, href: l.href })),
-            steps,
+            steps, via: page.via, screenshot: page.screenshot,
           } });
           // Answer the actual ask from the page, not a raw JSON dump.
           try {

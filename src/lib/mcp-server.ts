@@ -11,6 +11,7 @@ import {
   type McpTool,
 } from "./mcp-core";
 import { BROWSER_TOOLS, callBrowserTool } from "./browser-tools";
+import { OBSCURA_TOOLS, callObscuraTool, obscuraConfigured, type ObscuraEndpoint } from "./obscura-browser";
 import {
   EXTENSION_TOOLS, callExtensionBrowserTool, extensionBridgeEnabled,
   onlineExtension,
@@ -24,9 +25,12 @@ export type { McpTool } from "./mcp-core";
  * live in the encrypted connector vault.
  *
  * Tool routing per server:
- *  - playwright, no endpoint override: built-in browser tools
- *    (browser-tools.ts), or the paired Remote extension when
- *    PLAYWRIGHT_BRIDGE=extension and one is online (playwright-bridge.ts).
+ *  - playwright, no endpoint override: paired Remote extension (real
+ *    Chrome, signed-in) when PLAYWRIGHT_BRIDGE=extension and online;
+ *    else Obscura AI browser (JS-rendered public pages) when the user
+ *    seated+enabled its bridge endpoint in the MCP panel or
+ *    OBSCURA_MCP_URL is set; else built-in fetch browser. Obscura
+ *    failure falls back to built-in, named via via/obscuraError.
  *  - playwright with an https override, and every other server:
  *    Streamable-HTTP JSON-RPC via mcp-core (one session for
  *    initialize -> tools/list -> approval check -> tools/call).
@@ -125,6 +129,7 @@ export interface McpCallOptions {
 
 type Route =
   | { kind: "builtin"; label: string }
+  | { kind: "obscura"; label: string; endpoint?: ObscuraEndpoint }
   | { kind: "extension"; label: string }
   | { kind: "http"; label: string; url: string };
 
@@ -146,6 +151,12 @@ async function resolveRoute(id: string, opts: McpCallOptions): Promise<Route> {
     ) {
       return { kind: "extension", label: found.label };
     }
+    const obscura = all.find((s) => s.id === "obscura");
+    if (obscura?.enabled && obscura.url) {
+      const token = await getConnectorKey(mcpVaultId("obscura"), opts.ownerKey);
+      return { kind: "obscura", label: obscura.label, endpoint: { url: obscura.url, token } };
+    }
+    if (obscuraConfigured()) return { kind: "obscura", label: found.label };
     return { kind: "builtin", label: found.label };
   }
   if (!found.url || found.url.startsWith("builtin://")) {
@@ -168,6 +179,7 @@ export async function listMcpTools(
 ): Promise<McpTool[]> {
   const route = await resolveRoute(id, opts);
   if (route.kind === "builtin") return BROWSER_TOOLS;
+  if (route.kind === "obscura") return OBSCURA_TOOLS;
   if (route.kind === "extension") return EXTENSION_TOOLS;
   return listRemoteMcpTools(await httpClient(id, route, opts.ownerKey));
 }
@@ -181,7 +193,10 @@ export async function callMcpTool(
     if (route.kind === "http") {
       return callRemoteMcpTool(await httpClient(id, route, opts.ownerKey), tool, args, approved);
     }
-    const tools = route.kind === "builtin" ? BROWSER_TOOLS : EXTENSION_TOOLS;
+    const tools =
+      route.kind === "builtin" ? BROWSER_TOOLS
+      : route.kind === "obscura" ? OBSCURA_TOOLS
+      : EXTENSION_TOOLS;
     const def = tools.find((t) => t.name === tool);
     if (!def) {
       return {
@@ -192,9 +207,20 @@ export async function callMcpTool(
     if (needsApproval(def) && !approved) {
       return { ok: false, needsApproval: true, readOnly: def.readOnly };
     }
-    const result = route.kind === "builtin"
-      ? await callBrowserTool(tool, args)
-      : await callExtensionBrowserTool(opts.ownerKey!, tool, args);
+    let result: unknown;
+    if (route.kind === "extension") {
+      result = await callExtensionBrowserTool(opts.ownerKey!, tool, args);
+    } else if (route.kind === "obscura") {
+      try {
+        result = await callObscuraTool(tool, args, route.endpoint);
+      } catch (error) {
+        if (tool === "browser_screenshot") throw error;
+        const fallback = await callBrowserTool(tool, args) as Record<string, unknown>;
+        result = { ...fallback, obscuraError: (error as Error).message };
+      }
+    } else {
+      result = await callBrowserTool(tool, args);
+    }
     return { ok: true, readOnly: def.readOnly, result };
   } catch (error) {
     return { ok: false, error: (error as Error).message };

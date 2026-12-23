@@ -20,6 +20,10 @@ export interface ChatStreamEvent {
     excerpt?: string;
     links?: { text: string; href: string }[];
     steps?: string[];
+    /** Engine that actually ran: obscura | remote-extension | builtin-browser. */
+    via?: string;
+    /** Rendered viewport (Obscura/Remote), data URL. */
+    screenshot?: string;
   };
   media?: {
     kind: "image" | "video";

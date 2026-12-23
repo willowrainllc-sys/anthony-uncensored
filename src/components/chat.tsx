@@ -53,6 +53,8 @@ interface BrowserTask {
   excerpt?: string;
   links?: { text: string; href: string }[];
   steps?: string[];
+  via?: string;
+  screenshot?: string;
 }
 
 interface Message {
@@ -113,7 +115,16 @@ function BrowserPopup({ browser, onStop }: { browser: BrowserTask; onStop: () =>
         </div>
       ) : (
         <div className="space-y-2 px-4 py-3">
+          {browser.screenshot ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={browser.screenshot} alt={`Rendered page: ${browser.title || host}`} className="w-full rounded-lg border border-border object-cover" />
+          ) : null}
           <p className="text-sm font-semibold">{browser.title || host}</p>
+          {browser.via ? (
+            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+              {browser.via === "obscura" ? "Obscura AI browser" : browser.via === "remote-extension" ? "Your Chrome (Remote)" : "Built-in browser"}
+            </p>
+          ) : null}
           {browser.steps?.length ? <p className="text-xs text-muted-foreground">{browser.steps.join(" → ")}</p> : null}
           {browser.excerpt ? <p className="line-clamp-4 text-sm text-muted-foreground">{browser.excerpt}</p> : null}
           {browser.links?.length ? (
