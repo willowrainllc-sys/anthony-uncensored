@@ -107,6 +107,13 @@
   --script-color: #1a73e8;
   --script-glow: rgba(26, 115, 232, 0.35);
   --script-glow-soft: rgba(26, 115, 232, 0.18);
+
+  /* Avatar palette (overridden inline on <html> when a character is picked) */
+  --av-primary: #1a73e8;
+  --av-soft: #7dd3ff;
+  --av-accent: #c0d6f2;
+  --av-deep: #0a2a52;
+  --av-glow-rgb: 53, 163, 255;
 }
 
 .dark {
@@ -175,11 +182,12 @@
   body {
     @apply bg-background text-foreground;
     background-image:
-      radial-gradient(60rem 40rem at 50% -10%, rgba(53, 163, 255, 0.14), transparent 70%),
-      radial-gradient(40rem 30rem at 100% 110%, rgba(53, 163, 255, 0.08), transparent 70%);
+      radial-gradient(60rem 40rem at 50% -10%, rgba(var(--av-glow-rgb), 0.16), transparent 70%),
+      radial-gradient(40rem 30rem at 100% 110%, rgba(var(--av-glow-rgb), 0.09), transparent 70%);
+    transition: background-color 0.45s ease;
   }
   ::selection {
-    background: rgba(53, 163, 255, 0.35);
+    background: rgba(var(--av-glow-rgb), 0.38);
   }
 }
 
@@ -226,10 +234,10 @@
     padding: 1px;
     background: linear-gradient(
       160deg,
-      rgba(125, 211, 255, 0.9),
-      rgba(53, 163, 255, 0.15) 40%,
-      rgba(53, 163, 255, 0.05) 60%,
-      rgba(125, 211, 255, 0.5)
+      var(--av-soft),
+      rgba(var(--av-glow-rgb), 0.15) 40%,
+      rgba(var(--av-glow-rgb), 0.05) 60%,
+      var(--av-accent)
     );
     -webkit-mask:
       linear-gradient(#000 0 0) content-box,
@@ -241,28 +249,28 @@
 
   .cyber-grid {
     background-image:
-      linear-gradient(rgba(53, 163, 255, 0.12) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(53, 163, 255, 0.12) 1px, transparent 1px);
+      linear-gradient(rgba(var(--av-glow-rgb), 0.12) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(var(--av-glow-rgb), 0.12) 1px, transparent 1px);
     background-size: 48px 48px;
     mask-image: radial-gradient(ellipse 80% 60% at 50% 100%, #000 20%, transparent 75%);
   }
 
   .glow-blue {
     box-shadow:
-      0 0 30px rgba(53, 163, 255, 0.35),
-      0 0 80px rgba(53, 163, 255, 0.18);
+      0 0 30px rgba(var(--av-glow-rgb), 0.38),
+      0 0 80px rgba(var(--av-glow-rgb), 0.2);
   }
 
   .brand-btn {
-    background: linear-gradient(180deg, #f4f9ff, #dce9fb);
-    color: #06101f;
-    border: 1px solid rgba(255, 255, 255, 0.6);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--av-soft) 38%, white), color-mix(in srgb, var(--av-primary) 32%, white));
+    color: var(--av-deep);
+    border: 1px solid rgba(255, 255, 255, 0.45);
     box-shadow:
-      0 0 24px rgba(53, 163, 255, 0.35),
+      0 0 24px rgba(var(--av-glow-rgb), 0.42),
       0 8px 24px -8px rgba(0, 0, 0, 0.6);
   }
   .brand-btn:hover {
-    background: linear-gradient(180deg, #ffffff, #eaf3ff);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--av-soft) 22%, white), color-mix(in srgb, var(--av-primary) 20%, white));
   }
 
   .brand-rule {
@@ -270,7 +278,7 @@
     background: linear-gradient(
       90deg,
       transparent,
-      rgba(53, 163, 255, 0.7),
+      rgba(var(--av-glow-rgb), 0.75),
       transparent
     );
   }
@@ -283,13 +291,16 @@ nextjs-portal {
 
 /* FreeChat (Joe's design): black UI, lime accents — same features, different look */
 html[data-brand="freechat"]{color-scheme:dark}
-html[data-brand="freechat"] body{background-image:radial-gradient(60rem 40rem at 50% -10%,rgba(163,230,53,.10),transparent 70%)}
-html[data-brand="freechat"] ::selection{background:rgba(163,230,53,.35)}
+html[data-brand="freechat"] body{background-image:radial-gradient(60rem 40rem at 50% -10%,rgba(var(--av-glow-rgb),.13),transparent 70%),radial-gradient(40rem 30rem at 100% 110%,rgba(var(--av-glow-rgb),.07),transparent 70%)}
+html[data-brand="freechat"] ::selection{background:rgba(var(--av-glow-rgb),.38)}
 html[data-brand="freechat"],html[data-brand="freechat"] .dark{
  --background:#0a0a0a;--foreground:#f4f4f5;--card:#111112;--card-foreground:#f4f4f5;--popover:#111112;--popover-foreground:#f4f4f5;
  --primary:#a3e635;--primary-foreground:#0a0a0a;--secondary:#1c1c1e;--secondary-foreground:#f4f4f5;--muted:#1c1c1e;--muted-foreground:#a1a1aa;
  --accent:#1f2a10;--accent-foreground:#ecfccb;--border:rgba(163,230,53,.18);--input:rgba(255,255,255,.14);--ring:#a3e635;
  --sidebar:#0d0d0e;--sidebar-foreground:#f4f4f5;--sidebar-primary:#a3e635;--sidebar-primary-foreground:#0a0a0a;--sidebar-accent:#1c1c1e;--sidebar-accent-foreground:#f4f4f5;--sidebar-border:rgba(163,230,53,.14);--sidebar-ring:#a3e635;
- --brand:#a3e635;--brand-soft:#bef264;--script-color:#a3e635;--script-glow:rgba(163,230,53,.5);--script-glow-soft:rgba(163,230,53,.25);
+ --brand:#a3e635;--brand-soft:#bef264;--av-primary:#a3e635;--av-soft:#bef264;--av-accent:#365314;--av-deep:#16240a;--av-glow-rgb:163,230,53;--script-color:#a3e635;--script-glow:rgba(163,230,53,.5);--script-glow-soft:rgba(163,230,53,.25);
 }
 html[data-brand="freechat"] .font-display{font-family:var(--font-geist-sans),system-ui,sans-serif;letter-spacing:normal}
+
+/* Avatar palette: smooth recolor when the character changes */
+html[data-avatar] body, html[data-avatar] .glass-panel { transition: background-color 0.45s ease, border-color 0.45s ease, box-shadow 0.45s ease; }

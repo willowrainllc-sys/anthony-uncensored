@@ -8,6 +8,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import WebAd from "@/components/web-ad"
 import { NotificationCenter } from "@/components/notifications"
 import AvatarStartupMount from "@/components/avatar-startup";
+import { AvatarPaletteMount } from "@/components/avatar-palette";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -148,6 +149,7 @@ export default function RootLayout({
             <WebAd />
             {children}
             <NotificationCenter />
+            <AvatarPaletteMount />
             <AvatarStartupMount />
           </TooltipProvider>
         </ThemeProvider>
