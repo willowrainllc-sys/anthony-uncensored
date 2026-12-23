@@ -281,6 +281,7 @@ export async function runShellCommand(
       {
         cwd: startCwd,
         env: {
+          NODE_ENV: process.env.NODE_ENV ?? "production",
           PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin",
           HOME: root,
           TERM: "dumb",

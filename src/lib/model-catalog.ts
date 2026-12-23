@@ -8,7 +8,14 @@
 export type ModelModality = "chat" | "image" | "video";
 
 /** Where a model actually runs. */
-export type ModelProvider = "ideavo" | "venice" | "huggingface" | "free" | "local";
+export type ModelProvider =
+  | "ideavo"
+  | "venice"
+  | "chutes"
+  | "openrouter"
+  | "huggingface"
+  | "free"
+  | "local";
 
 export type ModelStatus = "ready" | "needs-key" | "local";
 
@@ -146,37 +153,60 @@ export const MODEL_CATALOG: readonly ModelDefinition[] = [
     blurb: "Strong multilingual reasoning and long-form writing.",
     tag: "hosted",
   },
+  // --- Open-weight uncensored (Chutes) -----------------------------------
+  // Verified against GET https://llm.chutes.ai/v1/models. These are the actual
+  // abliterated open weights, not a filtered stock model.
+  {
+    id: "dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-TEE",
+    label: "DeepSeek V4.1 Flash 1214 Uncensored",
+    modality: "chat",
+    provider: "chutes",
+    blurb: "Abliterated DeepSeek V4.1 Flash with vision, 1M context. Runs on Chutes.",
+    tag: "abliterated",
+  },
+  {
+    id: "dealignai/GLM-5.3-Flash-UNCENSORED-TEE",
+    label: "GLM 5.3 Flash Uncensored",
+    modality: "chat",
+    provider: "chutes",
+    blurb: "Abliterated GLM 5.3 Flash for coding and agents. Runs on Chutes.",
+    tag: "abliterated",
+  },
+  {
+    id: "orcarouter/Qwen3.8-27B-Uncensored-TEE",
+    label: "Qwen3.8 27B Uncensored",
+    modality: "chat",
+    provider: "chutes",
+    blurb: "Uncensored Qwen3.8 27B for general chat and roleplay. Runs on Chutes.",
+    tag: "uncensored",
+  },
+  {
+    id: "coder3101/gemma-4-31B-it-heretic-TEE",
+    label: "Gemma 4 31B Heretic",
+    modality: "chat",
+    provider: "chutes",
+    blurb: "Refusal-ablated (heretic) Gemma 4 31B for creative and technical work.",
+    tag: "abliterated",
+  },
+
+  // --- Open-weight uncensored (OpenRouter) -------------------------------
+  {
+    id: "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+    label: "Dolphin Mistral 24B Venice",
+    modality: "chat",
+    provider: "openrouter",
+    blurb: "The real Dolphin Venice uncensored weights — open-ended chat and roleplay.",
+    tag: "uncensored",
+  },
+
+  // --- Self-hosted (needs a GPU endpoint) --------------------------------
   {
     id: "huihui-ai/DeepSeek-R1-Distill-Qwen-32B-abliterated",
-    label: "DeepSeek R1 32B",
+    label: "DeepSeek R1 32B abliterated",
     modality: "chat",
-    provider: "free",
-    blurb: "Free public equivalent runs now. Exact local weights need your Ollama endpoint in Connectors.",
-    tag: "abliterated",
-  },
-  {
-    id: "huihui-ai/Qwen2.5-32B-Instruct-abliterated",
-    label: "Qwen2.5 32B",
-    modality: "chat",
-    provider: "free",
-    blurb: "Free public equivalent runs now. Exact local weights need your Ollama endpoint in Connectors.",
-    tag: "abliterated",
-  },
-  {
-    id: "mlabonne/Meta-Llama-3.1-8B-Instruct-abliterated",
-    label: "Llama 3.1 8B",
-    modality: "chat",
-    provider: "free",
-    blurb: "Free public equivalent runs now — not trial-blocked.",
-    tag: "abliterated",
-  },
-  {
-    id: "cognitivecomputations/Dolphin3.0-Llama3.1-8B",
-    label: "Dolphin 3.0 8B",
-    modality: "chat",
-    provider: "free",
-    blurb: "Free public equivalent runs now — not trial-blocked.",
-    tag: "uncensored",
+    provider: "local",
+    blurb: "Exact abliterated weights. Needs your own vLLM/Ollama GPU endpoint — not served by any shared key.",
+    tag: "self-host",
   },
 
   // --- Image ------------------------------------------------------------

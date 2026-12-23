@@ -49,8 +49,9 @@ export async function POST(request: NextRequest) {
     }
     if (body.action === "input" && typeof body.data === "string") {
       // Legacy line input: execute the submitted line statelessly.
-      command = body.data.replace(/[\r\n]+$/, "");
-      if (!command.trim()) {
+      const line = body.data.replace(/[\r\n]+$/, "");
+      command = line;
+      if (!line.trim()) {
         const state = readShellState(request.headers.get("cookie"), session.user.id);
         return Response.json({ ok: true, output: "", cwd: displayCwd(state), exitCode: 0 });
       }

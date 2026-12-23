@@ -18,19 +18,24 @@ import { detectMediaIntent } from "./media-intent";
  * This keeps the picker honest: no option that a click would turn into an error.
  */
 export function resolveModelOptions(): ModelOption[] {
-  const ideavoReady = Boolean(envValue("IDEAVO_API_KEY"));
-  const hfReady = Boolean(envValue("HUGGINGFACE_API_KEY") || envValue("HF_TOKEN"));
+  const chutesReady = Boolean(envValue("CHUTES_API_KEY"));
+  const openrouterReady = Boolean(envValue("OPENROUTER_API_KEY"));
+  const veniceReady = Boolean(envValue("VENICE_API_KEY"));
 
   return MODEL_CATALOG.map((model) => {
     let status: ModelOption["status"];
-    if (model.modality === "video") {
+    if (model.provider === "chutes") {
+      status = chutesReady ? "ready" : "needs-key";
+    } else if (model.provider === "openrouter") {
+      status = openrouterReady ? "ready" : "needs-key";
+    } else if (model.provider === "venice") {
+      status = veniceReady ? "ready" : "needs-key";
+    } else if (model.modality === "video") {
       // Animated-video route runs keyless; Pollinations key unlocks Wan/Seedance.
       status = "ready";
     } else if (model.provider === "ideavo" || model.provider === "huggingface" || model.provider === "free") {
       // Keyless fallback chain (chat) and free Sana (images) run without keys;
       // a Hugging Face key in Connectors unlocks exact hosted models.
-      status = "ready";
-    } else if (model.provider === "free") {
       status = "ready";
     } else {
       status = "local";
@@ -90,12 +95,16 @@ export function routeAutoMessage(
 
   const chats = ready("chat");
   if (chats.length > 0) {
-    const pick = (special?: (c: ModelOption) => boolean) =>
-      chats.find((c) => c.provider === "ideavo") ??
-      (special ? chats.find(special) : undefined) ??
-      chats.find((c) => c.provider === "huggingface") ??
-      chats.find((c) => c.provider === "free") ??
-      chats[0];
+    // Prefer real open-weight uncensored hosts when their key is present, then
+    // the included Ideavo model, then Hugging Face, then the free fallback.
+    const pick = (special?: (c: ModelOption) => boolean) => {
+      for (const provider of ["chutes", "openrouter", "venice", "ideavo", "huggingface", "free"] as const) {
+        const group = chats.filter((c) => c.provider === provider);
+        if (group.length === 0) continue;
+        return (special && group.find(special)) ?? group[0];
+      }
+      return chats[0];
+    };
     if (CODE_HINTS.test(message)) {
       const preferred = pick((c) => /deepseek|qwen/i.test(c.label));
       return {

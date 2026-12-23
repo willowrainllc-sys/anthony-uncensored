@@ -63,6 +63,36 @@ export function resolveChatTarget(model: ModelOption): ChatTarget {
     };
   }
 
+  if (model.provider === "chutes") {
+    const apiKey = envValue("CHUTES_API_KEY");
+    if (!apiKey) {
+      throw new ModelUnavailableError(
+        `${model.label} runs on Chutes. Add CHUTES_API_KEY to the environment or paste a key in Connectors → Chutes.`,
+        "MODEL_NEEDS_KEY",
+      );
+    }
+    return {
+      baseUrl: envValue("CHUTES_BASE_URL") || "https://llm.chutes.ai/v1",
+      apiKey,
+      model: model.id,
+    };
+  }
+
+  if (model.provider === "openrouter") {
+    const apiKey = envValue("OPENROUTER_API_KEY");
+    if (!apiKey) {
+      throw new ModelUnavailableError(
+        `${model.label} runs on OpenRouter. Add OPENROUTER_API_KEY to the environment or paste a key in Connectors → OpenRouter.`,
+        "MODEL_NEEDS_KEY",
+      );
+    }
+    return {
+      baseUrl: envValue("OPENROUTER_BASE_URL") || "https://openrouter.ai/api/v1",
+      apiKey,
+      model: model.id,
+    };
+  }
+
   if (model.provider === "venice") {
     const apiKey = envValue("VENICE_API_KEY");
     if (!apiKey) {
