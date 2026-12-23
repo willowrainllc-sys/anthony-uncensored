@@ -337,6 +337,27 @@ export async function POST(request: NextRequest) {
       ? options.find((o) => o.id === decision.modelId) ?? null
       : null);
 
+  // Natural browser intent: "open/browse/read https://…" runs the
+  // built-in Playwright browser tool without /mcp syntax.
+  const browseMatch = lastUserMessage.content.trim().match(
+    /^(?:please\s+)?(?:open|browse|visit|read|fetch|go to)\s+(https?:\/\/\S+)\s*$/i,
+  );
+  if (browseMatch) {
+    let text: string;
+    try {
+      const outcome = await callMcpTool("playwright", "browser_navigate", { url: browseMatch[1] }, false);
+      text = outcome.ok
+        ? `**Browser** result:\n\n\`\`\`json\n${JSON.stringify(outcome.result, null, 2).slice(0, 6000)}\n\`\`\``
+        : `**Browser** could not run: ${outcome.error}`;
+    } catch (error) {
+      text = `**Browser** could not run: ${(error as Error).message}`;
+    }
+    return withQuota(streamTextAnswer(
+      text, persistedSessionId, "MCP · playwright",
+      (message) => store.append(persistedSessionId, message),
+    ));
+  }
+
   // MCP agent tools: /mcp <server> <tool> {json} [approve], or
   // /mcp <server> tools to list. Write tools need the approve suffix.
   const mcpMatch = lastUserMessage.content.trim().match(/^\/mcp\s+(\S+)(?:\s+(\S+))?(?:\s+([\s\S]*))?$/i);
@@ -388,7 +409,7 @@ export async function POST(request: NextRequest) {
   if (toolIntent) {
     const approved = /\bapprove\b/i.test(lastUserMessage.content) &&
       lastUserMessage.content.trim().toLowerCase().startsWith("/tool");
-    const outcome = await executeTool(toolIntent.tool.id, toolIntent.args, { approved });
+    const outcome = await executeTool(toolIntent.tool.id, toolIntent.args, { approved, allowEnvToken: access.reason === "admin" });
     if (outcome.needsApproval) {
       createApproval(session.ownerKey, {
         action: toolIntent.tool.name || toolIntent.tool.id,

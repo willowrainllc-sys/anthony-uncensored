@@ -1,6 +1,7 @@
 import "server-only";
 import crypto from "crypto";
 import { cookies } from "next/headers";
+import { OAUTH_PROVIDERS, oauthCreds } from "./connectors-oauth";
 
 /**
  * Connector credential vault.
@@ -146,15 +147,64 @@ export async function getOAuthTokens(id: string): Promise<OAuthTokens | null> {
   try { return JSON.parse(plain) as OAuthTokens; } catch { return null; }
 }
 
-export async function getConnectorKey(id: string): Promise<string | null> {
+export async function getConnectorCredential(
+  id: string,
+): Promise<{ token: string; kind: "api-key" | "oauth" } | null> {
   const vault = await readVault();
   const entry = vault[id];
   if (!entry) return null;
-  if (entry.kind === "oauth") {
-    const tokens = await getOAuthTokens(id);
-    return tokens?.accessToken ?? null;
+  if (entry.kind !== "oauth") {
+    const token = decryptValue(entry.enc);
+    return token ? { token, kind: "api-key" } : null;
   }
-  return decryptValue(entry.enc);
+  const tokens = await getOAuthTokens(id);
+  if (!tokens?.accessToken) return null;
+  // Refresh: grants used to 401 after ~1h while the UI said Connected
+  // because expiresAt/refreshToken were stored but never read.
+  const expired = tokens.expiresAt != null && tokens.expiresAt < Date.now() + 60_000;
+  if (!expired) return { token: tokens.accessToken, kind: "oauth" };
+  if (!tokens.refreshToken) return null; // needs reconnect, not a dead token
+  const provider = OAUTH_PROVIDERS[id];
+  const creds = oauthCreds(id);
+  if (!provider || !creds) return null;
+  try {
+    const body = new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: tokens.refreshToken,
+    });
+    const headers: Record<string, string> = {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json",
+    };
+    if (provider.tokenAuth === "basic") {
+      headers.Authorization = `Basic ${Buffer.from(`${creds.clientId}:${creds.clientSecret}`).toString("base64")}`;
+    } else {
+      body.set("client_id", creds.clientId);
+      body.set("client_secret", creds.clientSecret);
+    }
+    const res = await fetch(provider.tokenUrl, {
+      method: "POST", headers, body, cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok || typeof data.access_token !== "string") return null;
+    const rotated: OAuthTokens = {
+      accessToken: data.access_token,
+      refreshToken: typeof data.refresh_token === "string" ? data.refresh_token : tokens.refreshToken,
+      expiresAt: data.expires_in != null && Number.isFinite(Number(data.expires_in))
+        ? Date.now() + Number(data.expires_in) * 1000 : undefined,
+      scope: typeof data.scope === "string" ? data.scope : tokens.scope,
+      label: tokens.label,
+    };
+    await saveOAuthTokens(id, rotated).catch(() => {});
+    return { token: rotated.accessToken, kind: "oauth" };
+  } catch {
+    return null;
+  }
+}
+
+export async function getConnectorKey(id: string): Promise<string | null> {
+  return (await getConnectorCredential(id))?.token ?? null;
 }
 
 export async function removeConnector(id: string) {
@@ -203,11 +253,25 @@ export async function testConnector(
     elevenlabs: { url: "https://api.elevenlabs.io/v1/user", headers: { "xi-api-key": apiKey } },
     deepgram: { url: "https://api.deepgram.com/v1/projects", headers: { Authorization: `Token ${apiKey}` } },
     square: { url: "https://connect.squareup.com/v2/locations", headers: bearer },
+    notion: { url: "https://api.notion.com/v1/users/me", headers: { ...bearer, "Notion-Version": "2022-06-28" } },
+    slack: { url: "https://slack.com/api/auth.test", headers: bearer },
+    linear: { url: "https://api.linear.app/graphql", headers: { Authorization: apiKey, "Content-Type": "application/json" } },
+    todoist: { url: "https://api.todoist.com/rest/v2/projects", headers: bearer },
+    typeform: { url: "https://api.typeform.com/me", headers: bearer },
+    calendly: { url: "https://api.calendly.com/users/me", headers: bearer },
+    gumroad: { url: "https://api.gumroad.com/v2/user", headers: bearer },
+    figma: { url: "https://api.figma.com/v1/me", headers: { "X-Figma-Token": apiKey } },
+    dropbox: { url: "https://api.dropboxapi.com/2/users/get_current_account", headers: bearer },
+    hubspot: { url: "https://api.hubapi.com/crm/v3/objects/contacts?limit=1", headers: bearer },
   };
   const test = tests[id];
   if (!test) return { verified: false, note: "Saved encrypted. Live test not wired for this connector yet." };
   try {
-    const res = await fetch(test.url, { headers: test.headers, cache: "no-store" });
+    const res = id === "linear"
+      ? await fetch(test.url, { method: "POST", headers: test.headers, body: JSON.stringify({ query: "{ viewer { id name } }" }), cache: "no-store" })
+      : id === "dropbox"
+        ? await fetch(test.url, { method: "POST", headers: test.headers, cache: "no-store" })
+        : await fetch(test.url, { headers: test.headers, cache: "no-store" });
     return res.ok
       ? { verified: true, note: "Connection verified." }
       : { verified: false, note: `Provider returned ${res.status}. Check the key.` };

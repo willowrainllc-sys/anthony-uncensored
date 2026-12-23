@@ -31,6 +31,10 @@ export interface OAuthProvider {
   userinfoLabel?: (data: Record<string, unknown>) => string | undefined;
   /** MCP server endpoint when the provider publishes one */
   mcpUrl?: string;
+  /** provider requires PKCE S256 (Canva) */
+  pkce?: boolean;
+  /** OAuth1.0a providers cannot use this OAuth2 flow (Evernote) */
+  unsupported?: string;
 }
 
 const google = (scopes: string[]): OAuthProvider => ({
@@ -101,7 +105,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     env: "SLACK",
     authorizeUrl: "https://slack.com/oauth/v2/authorize",
     tokenUrl: "https://slack.com/api/oauth.v2.access",
-    scopes: ["channels:read", "chat:write"],
+    scopes: ["channels:read", "groups:read", "chat:write", "chat:write.public"],
     userinfoLabel: (d) => {
       const team = d.team as { name?: string } | undefined;
       return team?.name;
@@ -144,6 +148,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     tokenUrl: "https://api.canva.com/rest/v1/oauth/token",
     scopes: ["design:content:read", "design:meta:read"],
     tokenAuth: "basic",
+    pkce: true,
   },
   zoom: {
     env: "ZOOM",
@@ -177,6 +182,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
   },
   evernote: {
     env: "EVERNOTE",
+    unsupported: "Evernote uses OAuth 1.0a, not OAuth2 — use a developer token via API key instead.",
     authorizeUrl: "https://www.evernote.com/OAuth.action",
     tokenUrl: "https://www.evernote.com/oauth",
     scopes: [],
@@ -219,20 +225,20 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
   messenger: meta(["pages_messaging"]),
   "meta-business-manager": meta(["business_management"]),
   instagram: {
-    env: "META",
+    env: "INSTAGRAM",
     authorizeUrl: "https://www.instagram.com/oauth/authorize",
     tokenUrl: "https://api.instagram.com/oauth/access_token",
     scopes: ["instagram_business_basic"],
   },
   threads: {
-    env: "META",
+    env: "THREADS",
     authorizeUrl: "https://threads.net/oauth/authorize",
     tokenUrl: "https://graph.threads.net/oauth/access_token",
     scopes: ["threads_basic"],
   },
   "instagram-messages": meta(["instagram_manage_messages"]),
   "threads-messages": {
-    env: "META",
+    env: "THREADS",
     authorizeUrl: "https://threads.net/oauth/authorize",
     tokenUrl: "https://graph.threads.net/oauth/access_token",
     scopes: ["threads_basic", "threads_manage_replies"],
@@ -258,14 +264,39 @@ export const API_KEY_URLS: Record<string, string> = {
   square: "https://developer.squareup.com/apps",
   tailscale: "https://login.tailscale.com/admin/settings/keys",
   notion: "https://www.notion.so/my-integrations",
+  linear: "https://linear.app/settings/api",
+  asana: "https://app.asana.com/0/my-apps",
+  figma: "https://www.figma.com/settings",
+  todoist: "https://todoist.com/app/settings/integrations",
+  calendly: "https://calendly.com/integrations/api_webhooks",
+  typeform: "https://admin.typeform.com/account#/section/tokens",
+  gumroad: "https://app.gumroad.com/settings/advanced",
+  hubspot: "https://app.hubspot.com/private-apps",
+  atlassian: "https://id.atlassian.com/manage-profile/security/api-tokens",
+  slack: "https://api.slack.com/apps",
+  dropbox: "https://www.dropbox.com/developers/apps",
+  evernote: "https://www.evernote.com/api/DeveloperToken.action",
 };
 
 export function oauthCreds(id: string): { clientId: string; clientSecret: string } | null {
   const provider = OAUTH_PROVIDERS[id];
-  if (!provider) return null;
-  const clientId = process.env[`${provider.env}_OAUTH_CLIENT_ID`]?.trim();
-  const clientSecret = process.env[`${provider.env}_OAUTH_CLIENT_SECRET`]?.trim();
-  return clientId && clientSecret ? { clientId, clientSecret } : null;
+  if (!provider || provider.unsupported) return null;
+  // Agent-first aliases: teams often seat the social-login names
+  // (GOOGLE_CLIENT_ID etc.) or a single META app. Accept those as
+  // fallbacks so one seated app lights up connectors too — redirect
+  // URIs for BOTH flows must still be registered in that app.
+  const prefixes = [provider.env];
+  if (provider.env === "INSTAGRAM" || provider.env === "THREADS") prefixes.push("META");
+  for (const prefix of prefixes) {
+    const clientId =
+      process.env[`${prefix}_OAUTH_CLIENT_ID`]?.trim() ||
+      process.env[`${prefix}_CLIENT_ID`]?.trim();
+    const clientSecret =
+      process.env[`${prefix}_OAUTH_CLIENT_SECRET`]?.trim() ||
+      process.env[`${prefix}_CLIENT_SECRET`]?.trim();
+    if (clientId && clientSecret) return { clientId, clientSecret };
+  }
+  return null;
 }
 
 export function oauthReady(id: string): boolean {

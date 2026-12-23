@@ -5,6 +5,7 @@ import {
   type McpConfig,
 } from "./mcp-catalog";
 import { getConnectorKey, readVault, removeConnector, saveConnectorKey } from "./connectors-vault";
+import { BROWSER_TOOLS, callBrowserTool } from "./browser-tools";
 
 /**
  * MCP state: enable/disable + endpoint overrides + custom servers live in
@@ -36,7 +37,7 @@ export async function writeMcpConfig(config: McpConfig) {
 
 export interface McpStatus {
   id: string; label: string; blurb: string; url: string | null;
-  transport: "http" | "stdio"; enabled: boolean; custom: boolean;
+  transport: "http" | "stdio" | "builtin"; enabled: boolean; custom: boolean;
   hasKey: boolean; keyHint?: string; toolsHint: string;
 }
 
@@ -118,7 +119,7 @@ async function mcpSession(id: string) {
   if (!endpoint) {
     const def = findMcpServer(id);
     throw new Error(def?.transport === "stdio"
-      ? `${def.label} is a local stdio server — set a reachable endpoint in its Settings to call it from chat.`
+      ? `${def.label} needs a reachable https endpoint in its Settings to call it from chat.`
       : "Unknown or unconfigured MCP server.");
   }
   if (!endpoint.enabled) throw new Error(`${endpoint.label} is turned off. Flip its power switch in the MCP panel.`);
@@ -147,7 +148,16 @@ async function mcpSession(id: string) {
   return { ...endpoint, apiKey, sessionId: init.sessionId };
 }
 
+function isBuiltinBrowser(id: string, url: string | null | undefined) {
+  return id === "playwright" && (!url || url === "builtin://browser");
+}
+
 export async function listMcpTools(id: string): Promise<McpTool[]> {
+  const status = (await listMcpStatus()).find((s) => s.id === id);
+  if (status && isBuiltinBrowser(id, status.url)) {
+    if (!status.enabled) throw new Error("Playwright is turned off. Flip its power switch in the MCP panel.");
+    return BROWSER_TOOLS.map((t) => ({ name: t.name, description: t.description, readOnly: t.readOnly, inputSchema: t.inputSchema }));
+  }
   const s = await mcpSession(id);
   const res = await rpc(s.url, s.apiKey, "tools/list", {}, s.sessionId);
   if (res.body?.error) throw new Error(res.body.error.message || "tools/list failed.");
@@ -164,6 +174,14 @@ export async function callMcpTool(
   id: string, tool: string, args: Record<string, unknown>, approved: boolean,
 ): Promise<{ ok: boolean; needsApproval?: boolean; readOnly?: boolean; result?: unknown; error?: string }> {
   try {
+    const status = (await listMcpStatus()).find((s) => s.id === id);
+    if (status && isBuiltinBrowser(id, status.url)) {
+      if (!status.enabled) return { ok: false, error: "Playwright is turned off. Flip its power switch in the MCP panel." };
+      const def = BROWSER_TOOLS.find((t) => t.name === tool);
+      if (!def) return { ok: false, error: `Tool "${tool}" not found. Available: ${BROWSER_TOOLS.map((t) => t.name).join(", ")}` };
+      if (!def.readOnly && !approved) return { ok: false, needsApproval: true, readOnly: def.readOnly };
+      return { ok: true, readOnly: def.readOnly, result: await callBrowserTool(tool, args) };
+    }
     const tools = await listMcpTools(id);
     const def = tools.find((t) => t.name === tool);
     if (!def) return { ok: false, error: `Tool "${tool}" not found on this server. Available: ${tools.map((t) => t.name).slice(0, 20).join(", ")}` };

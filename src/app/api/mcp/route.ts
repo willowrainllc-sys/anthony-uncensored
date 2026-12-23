@@ -45,10 +45,10 @@ export async function POST(request: NextRequest) {
       if (!body.id) return Response.json({ error: "Missing server id." }, { status: 400 });
       if (body.url !== undefined) {
         const url = body.url.trim();
-        if (url && !/^https:\/\//.test(url)) {
+        if (url && url !== "builtin://browser" && !/^https:\/\//.test(url)) {
           return Response.json({ error: "Endpoint must be an https:// MCP URL." }, { status: 400 });
         }
-        if (url) config.urls[body.id] = url; else delete config.urls[body.id];
+        if (url && url !== "builtin://browser") config.urls[body.id] = url; else delete config.urls[body.id];
         await writeMcpConfig(config);
       }
       if (body.apiKey?.trim()) await saveMcpKey(body.id, body.apiKey.trim());

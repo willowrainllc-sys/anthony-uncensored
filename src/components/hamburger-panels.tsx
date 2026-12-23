@@ -218,7 +218,7 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
 
 interface McpStatus {
   id: string; label: string; blurb: string; url: string | null;
-  transport: "http" | "stdio"; enabled: boolean; custom: boolean;
+  transport: "http" | "stdio" | "builtin"; enabled: boolean; custom: boolean;
   hasKey: boolean; keyHint?: string; toolsHint: string;
 }
 
@@ -297,11 +297,11 @@ export function McpPanel({ onClose }: { onClose: () => void }) {
           <span className="block truncate text-sm font-medium">{s.label}{s.custom ? " · custom" : ""}</span>
           <span className="block truncate text-xs text-muted-foreground">{s.blurb}</span>
           <span className="block truncate text-[11px] text-muted-foreground">
-            {s.transport === "stdio" && !s.url ? "Local stdio" : s.url}{s.hasKey ? " · key saved" : ""}
+            {s.transport === "builtin" && (!s.url || s.url === "builtin://browser") ? "Built-in browser · tools live when on" : s.transport === "stdio" && !s.url ? "Local stdio" : s.url}{s.hasKey ? " · key saved" : ""}
           </span>
         </span>
         <button type="button" aria-label={`${s.label} settings`}
-          onClick={() => { setSettingsId(settingsId === s.id ? null : s.id); setForm({ label: "", url: s.url ?? "", apiKey: "", blurb: "" }); }}
+          onClick={() => { setSettingsId(settingsId === s.id ? null : s.id); setForm({ label: "", url: s.url && s.url !== "builtin://browser" ? s.url : "", apiKey: "", blurb: "" }); }}
           className="rounded-md p-2 text-muted-foreground hover:bg-background">
           <Settings2 className="size-4" />
         </button>

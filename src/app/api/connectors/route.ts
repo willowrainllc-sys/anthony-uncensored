@@ -6,6 +6,7 @@ import {
   OAUTH_PROVIDERS,
   oauthReady,
 } from "@/lib/connectors-oauth";
+import { getBillingStatus } from "@/lib/billing";
 import {
   envConnected,
   getConnectorKey,
@@ -26,6 +27,10 @@ export async function GET(request: NextRequest) {
   const session = await requireSession(request);
   if (!session) return Response.json({ error: "Sign in first." }, { status: 401 });
   const vault = await readVault();
+  // Deployment env credentials belong to the owner: only admins see
+  // them as connected; other users connect their own account/key.
+  const access = await getBillingStatus(session).catch(() => null);
+  const allowEnv = access?.reason === "admin";
   const connectors = CONNECTOR_CATALOG.map((c) => ({
     ...c,
     // How Connect works for this entry, Muse-style:
@@ -38,7 +43,7 @@ export async function GET(request: NextRequest) {
     mcpUrl: OAUTH_PROVIDERS[c.id]?.mcpUrl ?? null,
     apiKeyUrl: API_KEY_URLS[c.id] ?? null,
     accountLabel: vault[c.id]?.label ?? null,
-    status: envConnected(c.id)
+    status: allowEnv && envConnected(c.id)
       ? "connected-env"
       : vault[c.id]
         ? vault[c.id].verified
@@ -79,6 +84,10 @@ export async function POST(request: NextRequest) {
   // access token (encrypted server-side). Core connectors also live-test.
   const apiKey = body.apiKey?.trim();
   if (!apiKey) return Response.json({ error: "Paste an API key to connect." }, { status: 400 });
+  const existingEntry = (await readVault())[def.id];
+  if (existingEntry?.kind === "oauth" && body.action !== "replace") {
+    return Response.json({ error: "Already connected by login grant. Disconnect first to switch to an API key." }, { status: 409 });
+  }
   const result = await testConnector(def.id, apiKey);
   await saveConnectorKey(def.id, apiKey, result.verified);
   return Response.json({ ok: true, verified: result.verified, note: result.note });

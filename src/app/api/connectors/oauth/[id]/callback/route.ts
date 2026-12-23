@@ -25,6 +25,7 @@ export async function GET(
     );
     res.cookies.delete(`au-oauth-state-${id}`);
     res.cookies.delete(`au-oauth-shop-${id}`);
+    res.cookies.delete(`au-oauth-pkce-${id}`);
     return res;
   };
   const session = await resolveSession(request.headers);
@@ -57,16 +58,41 @@ export async function GET(
   ) {
     return back(`error=${encodeURIComponent(id)}-shop`);
   }
-  const redirectUri = new URL(
-    `/api/connectors/oauth/${id}/callback`,
-    request.url,
-  ).toString();
+  const canonical = (() => {
+    const env = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+    if (env) { try { return new URL(env).origin; } catch { /* fall through */ } }
+    const u = new URL(request.url);
+    if (u.hostname.startsWith("www.")) u.hostname = u.hostname.slice(4);
+    return u.origin;
+  })();
+  const redirectUri = `${canonical}/api/connectors/oauth/${id}/callback`;
+  // Shopify signs callbacks: verify HMAC over sorted params (minus hmac)
+  // with the app secret, timing-safe, and shop must match the cookie.
+  if (id === "shopify") {
+    const params = new URLSearchParams(request.nextUrl.searchParams);
+    const hmac = params.get("hmac") || "";
+    params.delete("hmac");
+    params.sort();
+    const digest = crypto.createHmac("sha256", creds.clientSecret)
+      .update(params.toString()).digest("hex");
+    const ok = hmac.length === digest.length &&
+      crypto.timingSafeEqual(Buffer.from(hmac), Buffer.from(digest));
+    const shopParam = (request.nextUrl.searchParams.get("shop") || "").toLowerCase();
+    if (!ok || shopParam !== `${shop}.myshopify.com`) {
+      return back(`error=${encodeURIComponent(id)}-hmac`);
+    }
+  }
 
   const body = new URLSearchParams({
     grant_type: "authorization_code",
     code,
     redirect_uri: redirectUri,
   });
+  const codeVerifier = request.cookies.get(`au-oauth-pkce-${id}`)?.value;
+  if (provider.pkce) {
+    if (!codeVerifier) return back(`error=${encodeURIComponent(id)}-state`);
+    body.set("code_verifier", codeVerifier);
+  }
   const headers: Record<string, string> = {
     "Content-Type": "application/x-www-form-urlencoded",
     Accept: "application/json",

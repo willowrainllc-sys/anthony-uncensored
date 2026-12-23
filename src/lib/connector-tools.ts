@@ -1,5 +1,5 @@
 import "server-only";
-import { getConnectorKey, readVault, envConnected } from "./connectors-vault";
+import { getConnectorCredential, readVault, envConnected } from "./connectors-vault";
 import { OAUTH_PROVIDERS } from "./connectors-oauth";
 
 /**
@@ -28,14 +28,14 @@ export interface ConnectorTool {
   write?: boolean;
   /** intent phrases the chat router matches, lowercase substrings */
   intents: string[];
-  run: (token: string, args: Record<string, unknown>) => Promise<unknown>;
+  run: (token: string, args: Record<string, unknown>, kind?: "api-key" | "oauth") => Promise<unknown>;
 }
 
 async function http(
   url: string,
   token: string,
   init: RequestInit = {},
-  auth: "bearer" | "token" | "xi" = "bearer",
+  auth: "bearer" | "token" | "xi" | "raw" = "bearer",
 ): Promise<unknown> {
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -44,6 +44,7 @@ async function http(
   if (auth === "bearer") headers.Authorization = `Bearer ${token}`;
   if (auth === "token") headers.Authorization = `Token ${token}`;
   if (auth === "xi") headers["xi-api-key"] = token;
+  if (auth === "raw") headers.Authorization = token; // Linear PATs are raw, OAuth is Bearer
   const res = await fetch(url, { ...init, headers, cache: "no-store" });
   const data = await res.json().catch(() => ({}));
   // Slack-style APIs return HTTP 200 with { ok: false, error: "…" }.
@@ -172,7 +173,7 @@ export const CONNECTOR_TOOLS: ConnectorTool[] = [
     description: "List Slack channels in the connected workspace.",
     params: [], intents: ["my slack channels", "list slack channels"],
     run: async (t) => {
-      const d = (await http("https://slack.com/api/conversations.list?limit=50", t)) as { channels?: Array<Record<string, unknown>> };
+      const d = (await http("https://slack.com/api/conversations.list?limit=50&types=public_channel,private_channel", t)) as { channels?: Array<Record<string, unknown>> };
       return (d.channels ?? []).map((c) => ({ id: c.id, name: c.name, private: c.is_private }));
     },
   },
@@ -227,11 +228,12 @@ export const CONNECTOR_TOOLS: ConnectorTool[] = [
     id: "linear.list_issues", connectorId: "linear", name: "List issues",
     description: "List recent Linear issues.",
     params: [], intents: ["my linear issues", "linear issues"],
-    run: async (t) => {
+    run: async (t, _a, kind) => {
       const d = (await http("https://api.linear.app/graphql", t, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: "{ issues(first:10, orderBy:updatedAt){ nodes{ identifier title state{ name } } } }" }),
-      })) as { data?: { issues?: { nodes?: unknown[] } } };
+      }, kind === "oauth" ? "bearer" : "raw")) as { data?: { issues?: { nodes?: unknown[] } }; errors?: { message?: string }[] };
+      if (d.errors?.length) throw new Error(`Linear: ${d.errors[0]?.message ?? "GraphQL error"}`);
       return d.data?.issues?.nodes ?? [];
     },
   },
@@ -291,10 +293,12 @@ export interface ToolStatus {
   blockedReason: string | null;
 }
 
-export async function listToolStatuses(): Promise<ToolStatus[]> {
+export async function listToolStatuses(allowEnvToken = false): Promise<ToolStatus[]> {
   const vault = await readVault();
   return CONNECTOR_TOOLS.map((tool) => {
-    const connected = Boolean(vault[tool.connectorId]) || envConnected(tool.connectorId);
+    // Env tokens are the owner's deployment credentials — only admins
+    // may run tools on them, never every signed-in user.
+    const connected = Boolean(vault[tool.connectorId]) || (allowEnvToken && envConnected(tool.connectorId));
     return {
       id: tool.id,
       connectorId: tool.connectorId,
@@ -314,7 +318,7 @@ export async function listToolStatuses(): Promise<ToolStatus[]> {
 export async function executeTool(
   toolId: string,
   args: Record<string, unknown>,
-  opts: { approved?: boolean } = {},
+  opts: { approved?: boolean; allowEnvToken?: boolean } = {},
 ): Promise<{ ok: boolean; result?: unknown; error?: string; needsApproval?: boolean }> {
   const tool = CONNECTOR_TOOLS.find((t) => t.id === toolId);
   if (!tool) return { ok: false, error: `Unknown tool ${toolId}.` };
@@ -330,14 +334,14 @@ export async function executeTool(
       error: `${tool.id} is a write action and needs your approval first.`,
     };
   }
-  const token = await getConnectorKey(tool.connectorId);
-  const envToken = token ? null : envTokenFor(tool.connectorId);
-  const effective = token ?? envToken;
+  const credential = await getConnectorCredential(tool.connectorId);
+  const envToken = credential || !opts.allowEnvToken ? null : envTokenFor(tool.connectorId);
+  const effective = credential?.token ?? envToken;
   if (!effective) {
-    return { ok: false, error: `${tool.connectorId} is not connected. Connect it on the Connectors page first.` };
+    return { ok: false, error: `${tool.connectorId} is not connected (or its grant expired — reconnect it on the Connectors page).` };
   }
   try {
-    const result = await tool.run(effective, args);
+    const result = await tool.run(effective, args, credential?.kind ?? "api-key");
     return { ok: true, result };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Tool failed." };

@@ -1,17 +1,18 @@
 /**
  * MCP server catalogue for the hamburger MCP panel.
  * Scope "Global" = available to the agent in every chat (per-user toggle).
- * Remote servers speak Streamable HTTP JSON-RPC; Playwright is a local
- * stdio server, so it is listed honestly as companion/terminal-run and
- * its agent tools activate when a reachable endpoint is configured.
+ * Remote servers speak Streamable HTTP JSON-RPC. Playwright ships as a
+ * built-in browser (browser-tools.ts) because @playwright/mcp is local
+ * stdio and cannot run in a Vercel function — the old stdio row was a
+ * dead toggle. A hosted Playwright MCP endpoint in Settings overrides it.
  */
 export interface McpServerDef {
   id: string;
   label: string;
   blurb: string;
-  /** Remote Streamable-HTTP MCP endpoint, or null for local stdio. */
+  /** Remote Streamable-HTTP MCP endpoint, "builtin://browser", or null. */
   url: string | null;
-  transport: "http" | "stdio";
+  transport: "http" | "stdio" | "builtin";
   defaultEnabled: boolean;
   keyHint?: string;
   toolsHint: string;
@@ -21,10 +22,10 @@ export const MCP_SCOPE = "Global" as const;
 
 export const MCP_SERVERS: readonly McpServerDef[] = [
   {
-    id: "playwright", label: "Playwright", defaultEnabled: true, transport: "stdio", url: null,
-    blurb: "Browser automation — navigate, click, type, screenshot.",
-    toolsHint: "browser_navigate, browser_click, browser_type, browser_snapshot…",
-    keyHint: "Local stdio server (npx @playwright/mcp). Set a reachable endpoint in Settings to call it from chat.",
+    id: "playwright", label: "Playwright", defaultEnabled: true, transport: "builtin", url: "builtin://browser",
+    blurb: "Built-in browser — navigate, snapshot, click links, fill search forms. On = agent tools live, no setup.",
+    toolsHint: "browser_navigate, browser_snapshot, browser_click, browser_type (GET forms). No JS/screenshot/logged-in session — that is the Remote extension, or set a hosted Playwright MCP endpoint in Settings to override.",
+    keyHint: "No key needed. Optional: paste a hosted Playwright MCP endpoint (https://…/mcp) in Settings to use real Chromium instead of the built-in browser.",
   },
   {
     id: "kaggle", label: "Kaggle", defaultEnabled: true, transport: "http", url: "https://www.kaggle.com/mcp",
@@ -39,10 +40,10 @@ export const MCP_SERVERS: readonly McpServerDef[] = [
     keyHint: "Neon API key as bearer key.",
   },
   {
-    id: "context7", label: "Context7", defaultEnabled: false, transport: "http", url: "https://mcp.context7.com/mcp",
+    id: "context7", label: "Context7", defaultEnabled: true, transport: "http", url: "https://mcp.context7.com/mcp",
     blurb: "Up-to-date library documentation for coding.",
     toolsHint: "resolve-library-id, get-library-docs…",
-    keyHint: "Optional Context7 API key for higher limits.",
+    keyHint: "Works keyless (verified initialize/tools). Optional Context7 API key for higher limits.",
   },
   {
     id: "rube", label: "Rube", defaultEnabled: false, transport: "http", url: "https://rube.app/mcp",

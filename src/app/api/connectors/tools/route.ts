@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { resolveSession } from "@/lib/session";
 import { executeTool, listToolStatuses } from "@/lib/connector-tools";
+import { getBillingStatus } from "@/lib/billing";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,7 +10,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const session = await resolveSession(request.headers);
   if (!session) return Response.json({ error: "Sign in first." }, { status: 401 });
-  return Response.json({ ok: true, tools: await listToolStatuses() });
+  const access = await getBillingStatus(session).catch(() => null);
+  return Response.json({ ok: true, tools: await listToolStatuses(access?.reason === "admin") });
 }
 
 /**
@@ -32,8 +34,10 @@ export async function POST(request: NextRequest) {
   ) {
     return Response.json({ error: "args must be an object." }, { status: 400 });
   }
+  const access = await getBillingStatus(session).catch(() => null);
   const outcome = await executeTool(body.tool, body.args ?? {}, {
     approved: body.approved === true,
+    allowEnvToken: access?.reason === "admin",
   });
   return Response.json(outcome, { status: outcome.ok ? 200 : outcome.needsApproval ? 409 : 400 });
 }

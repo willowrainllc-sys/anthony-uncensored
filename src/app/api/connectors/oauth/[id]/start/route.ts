@@ -44,10 +44,18 @@ export async function GET(
     );
   }
   const state = crypto.randomBytes(24).toString("base64url");
-  const redirectUri = new URL(
-    `/api/connectors/oauth/${id}/callback`,
-    request.url,
-  ).toString();
+  // Canonical apex origin: starting on www. used to send a www.
+  // redirect_uri that never matches the apex registration in provider
+  // apps, so every grant failed. Prefer NEXT_PUBLIC_SITE_URL, else
+  // strip a leading www. from the request host.
+  const canonical = (() => {
+    const env = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+    if (env) { try { return new URL(env).origin; } catch { /* fall through */ } }
+    const u = new URL(request.url);
+    if (u.hostname.startsWith("www.")) u.hostname = u.hostname.slice(4);
+    return u.origin;
+  })();
+  const redirectUri = `${canonical}/api/connectors/oauth/${id}/callback`;
   const authorize = new URL(provider.authorizeUrl.replace("{shop}", shop));
   authorize.searchParams.set("client_id", creds.clientId);
   authorize.searchParams.set("redirect_uri", redirectUri);
@@ -61,7 +69,23 @@ export async function GET(
   for (const [k, v] of Object.entries(provider.authorizeParams ?? {})) {
     authorize.searchParams.set(k, v);
   }
+  // PKCE S256 (mandatory for Canva): verifier in httpOnly cookie,
+  // challenge on the authorize URL, verifier sent at token exchange.
+  let codeVerifier = "";
+  if (provider.pkce) {
+    codeVerifier = crypto.randomBytes(32).toString("base64url");
+    authorize.searchParams.set(
+      "code_challenge",
+      crypto.createHash("sha256").update(codeVerifier).digest("base64url"),
+    );
+    authorize.searchParams.set("code_challenge_method", "S256");
+  }
   const res = NextResponse.redirect(authorize.toString());
+  if (codeVerifier) {
+    res.cookies.set(`au-oauth-pkce-${id}`, codeVerifier, {
+      httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 10,
+    });
+  }
   res.cookies.set(`au-oauth-state-${id}`, state, {
     httpOnly: true,
     secure: true,
