@@ -64,7 +64,7 @@ export default async function Home() {
             {SITE.tagline}
           </p>
           <h1 className="mt-3 max-w-2xl font-display text-3xl font-bold tracking-[0.02em] text-foreground sm:text-5xl">
-            An AI assistant with no filter
+            {SITE.isFreechat ? "Your team is in flow." : "An AI assistant with no filter"}
           </h1>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground">
             {SITE.description}

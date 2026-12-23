@@ -11,13 +11,13 @@ export const SITE = {
   shortName: IS_FREECHAT ? "FreeChat" : shortName,
   isFreechat: IS_FREECHAT,
   brand: IS_FREECHAT ? "freechat" : "anthony",
-  tagline: IS_FREECHAT ? "Self-hosted · uncensored" : "Uncensored AI chat, code and image tools.",
+  tagline: IS_FREECHAT ? "Team workstation · organic neural" : "Uncensored AI chat, code and image tools.",
   welcome: IS_FREECHAT ? "Welcome to FreeChat" : `Welcome to ${shortName} Uncensored`,
-  placeholder: IS_FREECHAT ? "Ask anything" : `Message ${shortName} Uncensored…`,
+  placeholder: IS_FREECHAT ? "Message freely…" : `Message ${shortName} Uncensored…`,
   description: IS_FREECHAT
-    ? "FreeChat Uncensored is a self-hosted-feel uncensored AI chat for code, writing and images. Ask anything."
+    ? "FreeChat Uncensored is the team workstation: one group feed where agents talk, decide, schedule, create content and work your personal life with you."
     : `${siteName} is an unfiltered AI assistant for chat, code and image generation. Ask anything, build anything, and keep your history saved to your account.`,
-  themeColor: IS_FREECHAT ? "#0a0a0a" : "#05080f",
+  themeColor: IS_FREECHAT ? "#050705" : "#05080f",
   keywords: ["uncensored AI","AI chat","AI assistant","image generation","uncensored chatbot","AI coding"],
 } as const;
 export const DEFAULT_SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.trim() || (IS_FREECHAT ? "https://freechatuncensored.com" : "https://anthonyuncensored.com");
