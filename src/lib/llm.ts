@@ -63,6 +63,21 @@ export function resolveChatTarget(model: ModelOption): ChatTarget {
     };
   }
 
+  if (model.provider === "venice") {
+    const apiKey = envValue("VENICE_API_KEY");
+    if (!apiKey) {
+      throw new ModelUnavailableError(
+        `${model.label} needs a Venice API key. Add VENICE_API_KEY to the environment or paste a key in Connectors → Venice AI.`,
+        "MODEL_NEEDS_KEY",
+      );
+    }
+    return {
+      baseUrl: envValue("VENICE_BASE_URL") || "https://api.venice.ai/api/v1",
+      apiKey,
+      model: model.id,
+    };
+  }
+
   if (model.provider === "free") {
     throw new ModelUnavailableError(
       `${model.label} is served by the public free fallback, not the OpenAI-compatible router.`,
