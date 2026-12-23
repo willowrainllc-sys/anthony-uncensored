@@ -54,7 +54,7 @@ export const MCP_SERVERS: readonly McpServerDef[] = [
     keyHint: "Rube/Composio API key as bearer key. Keyless initialize timed out twice 2026-12-22 (20s and 45s) — add a key before testing; endpoint may require auth to respond.",
   },
   {
-    id: "firecrawl", label: "Firecrawl", defaultEnabled: false, transport: "http", url: "https://mcp.firecrawl.dev/v2/mcp",
+    id: "firecrawl", label: "Firecrawl", defaultEnabled: true, transport: "http", url: "https://mcp.firecrawl.dev/v2/mcp",
     blurb: "Web scraping, crawling and search for the agent.",
     toolsHint: "firecrawl_scrape, firecrawl_search, firecrawl_parse (read-only).",
     keyHint: "Lists tools keyless, but keyless calls hit a daily limit fast (verified 2026-12-22) — add a Firecrawl API key as bearer key, then flip it on.",
