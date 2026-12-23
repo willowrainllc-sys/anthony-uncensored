@@ -26,7 +26,7 @@ export function snapshotHtml(finalUrl: string, status: number, html: string): Pa
       const href = new URL(decode(m[1]), finalUrl);
       if (href.protocol !== "https:" && href.protocol !== "http:") continue;
       links.push({ index: links.length, text: stripTags(m[2]).slice(0, 120), href: href.toString() });
-      if (links.length >= 60) break;
+      if (links.length >= 400) break;
     } catch { /* skip bad href */ }
   }
   const forms: PageSnapshot["forms"] = [];

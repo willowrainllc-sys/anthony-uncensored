@@ -366,7 +366,7 @@ export async function POST(request: NextRequest) {
           const clickAsk = rawAsk.match(/\b(?:click|follow|open)\s+(?:the\s+)?["“]([^"”]+)["”]/i)?.[1]
             ?? rawAsk.match(/\bclick\s+(?:the\s+)?([\w ]{3,40}?)(?:\s+link)?(?:\s+and\b|\s*$)/i)?.[1];
           if (clickAsk && page.links?.length) {
-            const link = page.links.find((l) => l.text.toLowerCase().includes(clickAsk.trim().toLowerCase()));
+            const want = clickAsk.trim().toLowerCase(); const link = page.links.find((l) => l.text.trim().toLowerCase() === want) ?? page.links.find((l) => l.text.toLowerCase().includes(want));
             if (link) {
               steps.push(`Clicked "${link.text}"`);
               send({ type: "browser", browser: { status: "loading", url: link.href, task: rawAsk, steps } });
