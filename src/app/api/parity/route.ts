@@ -18,6 +18,7 @@ const FEATURES = [
   { feature: "browser", status: "live-sign-in", route: "/workspace", api: "/api/browser" },
   { feature: "extensions", status: "live", route: "/workspace", api: "/companion/extension/manifest.json" },
   { feature: "connectors-mcp", status: "live", route: "/connectors", api: "/api/connector/mcp" },
+  { feature: "connectors-wired", status: "live-sign-in", route: "/connectors", api: "/api/connectors/setup" },
   { feature: "remote", status: "live-sign-in", route: "/remote", api: "/api/remote" },
   { feature: "image", status: "live-sign-in", route: "/image-generator", api: "/api/generate" },
   { feature: "voice-mic", status: "device-local", route: "/workspace", api: null },
@@ -32,6 +33,7 @@ const FEATURES = [
 export function GET() {
   return NextResponse.json({
     ok: true,
+    marker: "CONNECTORS-WIRED-1",
     brand: SITE.name,
     checkedAt: new Date().toISOString(),
     health: "/api/health",

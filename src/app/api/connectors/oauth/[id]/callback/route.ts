@@ -115,12 +115,63 @@ export async function GET(
     return back(`error=${encodeURIComponent(id)}-token`);
   }
 
-  let label = provider.userinfoLabel?.(data);
+  // Meta/Instagram/Threads short-lived tokens die in ~1h: exchange for
+  // long-lived (~60d) before storing. Failure keeps the short token —
+  // the grant still worked, it just needs reconnecting sooner.
+  let accessToken = data.access_token as string;
+  let expiresIn = data.expires_in;
+  const longLivedUrl =
+    id === "instagram"
+      ? `https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=${encodeURIComponent(creds.clientSecret)}&access_token=${encodeURIComponent(accessToken)}`
+      : id === "threads" || id === "threads-messages"
+        ? `https://graph.threads.net/access_token?grant_type=th_exchange_token&client_secret=${encodeURIComponent(creds.clientSecret)}&access_token=${encodeURIComponent(accessToken)}`
+        : provider.env === "META"
+          ? `https://graph.facebook.com/v21.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${encodeURIComponent(creds.clientId)}&client_secret=${encodeURIComponent(creds.clientSecret)}&fb_exchange_token=${encodeURIComponent(accessToken)}`
+          : null;
+  if (longLivedUrl) {
+    try {
+      const res = await fetch(longLivedUrl, { cache: "no-store" });
+      const exchanged = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (res.ok && typeof exchanged.access_token === "string") {
+        accessToken = exchanged.access_token;
+        if (exchanged.expires_in != null) expiresIn = exchanged.expires_in;
+      }
+    } catch {
+      // Keep short-lived token; reconnect is the honest fallback.
+    }
+  }
+
+  // Non-secret grant context tools need later: Shopify shop host,
+  // Atlassian cloudId (first accessible site; label shows which).
+  const meta: Record<string, string> = {};
+  if (id === "shopify" && shop) meta.shop = shop;
+  let atlassianLabel: string | undefined;
+  if (id === "atlassian") {
+    try {
+      const res = await fetch(
+        "https://api.atlassian.com/oauth/token/accessible-resources",
+        { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" },
+      );
+      if (res.ok) {
+        const sites = (await res.json().catch(() => [])) as Array<{ id?: string; name?: string; url?: string }>;
+        const first = Array.isArray(sites) ? sites[0] : undefined;
+        if (first?.id) {
+          meta.cloudId = first.id;
+          if (first.url) meta.siteUrl = first.url;
+          atlassianLabel = first.name;
+        }
+      }
+    } catch {
+      // cloudId can be re-read later via atlassian.resources.
+    }
+  }
+
+  let label = atlassianLabel ?? provider.userinfoLabel?.(data);
   if (!label && provider.userinfoUrl) {
     try {
       const res = await fetch(provider.userinfoUrl, {
         method: provider.userinfoMethod ?? "GET",
-        headers: { Authorization: `Bearer ${data.access_token as string}` },
+        headers: { Authorization: `Bearer ${accessToken}` },
         cache: "no-store",
       });
       if (res.ok) {
@@ -134,18 +185,19 @@ export async function GET(
   }
 
   await saveOAuthTokens(id, {
-    accessToken: data.access_token as string,
+    accessToken,
     refreshToken:
       typeof data.refresh_token === "string" ? data.refresh_token : undefined,
     // Some providers send expires_in as a numeric string.
     expiresAt:
-      data.expires_in != null &&
-      data.expires_in !== "" &&
-      Number.isFinite(Number(data.expires_in))
-      ? Date.now() + Number(data.expires_in) * 1000
+      expiresIn != null &&
+      expiresIn !== "" &&
+      Number.isFinite(Number(expiresIn))
+      ? Date.now() + Number(expiresIn) * 1000
       : undefined,
     scope: typeof data.scope === "string" ? data.scope : undefined,
     label,
+    ...(Object.keys(meta).length ? { meta } : {}),
   }, session.ownerKey);
 
   return back(`connected=${encodeURIComponent(id)}`);

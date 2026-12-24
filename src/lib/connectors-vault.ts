@@ -199,6 +199,8 @@ export interface OAuthTokens {
   expiresAt?: number;
   scope?: string;
   label?: string;
+  /** non-secret grant context: shopify shop host, atlassian cloudId */
+  meta?: Record<string, string>;
 }
 
 export async function saveOAuthTokens(id: string, tokens: OAuthTokens, ownerKey?: string) {
@@ -225,7 +227,7 @@ export async function getOAuthTokens(id: string, ownerKey?: string): Promise<OAu
 export async function getConnectorCredential(
   id: string,
   ownerKey?: string,
-): Promise<{ token: string; kind: "api-key" | "oauth" } | null> {
+): Promise<{ token: string; kind: "api-key" | "oauth"; meta?: Record<string, string> } | null> {
   const vault = await readVault(ownerKey);
   const entry = vault[id];
   if (!entry) return null;
@@ -238,7 +240,7 @@ export async function getConnectorCredential(
   // Refresh: grants used to 401 after ~1h while the UI said Connected
   // because expiresAt/refreshToken were stored but never read.
   const expired = tokens.expiresAt != null && tokens.expiresAt < Date.now() + 60_000;
-  if (!expired) return { token: tokens.accessToken, kind: "oauth" };
+  if (!expired) return { token: tokens.accessToken, kind: "oauth", meta: tokens.meta };
   if (!tokens.refreshToken) return null; // needs reconnect, not a dead token
   const provider = OAUTH_PROVIDERS[id];
   const creds = oauthCreds(id);
@@ -274,9 +276,10 @@ export async function getConnectorCredential(
         ? Date.now() + Number(data.expires_in) * 1000 : undefined,
       scope: typeof data.scope === "string" ? data.scope : tokens.scope,
       label: tokens.label,
+      meta: tokens.meta,
     };
     await saveOAuthTokens(id, rotated, ownerKey).catch(() => {});
-    return { token: rotated.accessToken, kind: "oauth" };
+    return { token: rotated.accessToken, kind: "oauth", meta: rotated.meta };
   } catch {
     return null;
   }
@@ -342,7 +345,50 @@ export async function testConnector(
     figma: { url: "https://api.figma.com/v1/me", headers: { "X-Figma-Token": apiKey } },
     dropbox: { url: "https://api.dropboxapi.com/2/users/get_current_account", headers: bearer },
     hubspot: { url: "https://api.hubapi.com/crm/v3/objects/contacts?limit=1", headers: bearer },
+    canva: { url: "https://api.canva.com/rest/v1/users/me", headers: bearer },
   };
+  // Wix paste format is accountId:apiKey; Shopify paste is shop:token.
+  if (id === "wix" || id === "shopify" || id === "plaid") {
+    try {
+      if (id === "plaid") {
+        const clientId = process.env.PLAID_CLIENT_ID?.trim();
+        const secret = process.env.PLAID_SECRET?.trim();
+        const env = (process.env.PLAID_ENV?.trim() || "sandbox").toLowerCase();
+        if (!clientId || !secret) {
+          return { verified: false, note: "Saved encrypted. Plaid is needs-setup: seat PLAID_CLIENT_ID/PLAID_SECRET/PLAID_ENV before balances can verify." };
+        }
+        const res = await fetch(`https://${env}.plaid.com/accounts/get`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ client_id: clientId, secret, access_token: apiKey }),
+          cache: "no-store",
+        });
+        return res.ok
+          ? { verified: true, note: "Connection verified." }
+          : { verified: false, note: `Plaid returned ${res.status}. Check the access token and PLAID_ENV.` };
+      }
+      const [head, ...rest] = apiKey.split(":");
+      const secretPart = rest.join(":");
+      if (!head || !secretPart) {
+        return { verified: false, note: id === "wix"
+          ? "Saved encrypted. Paste Wix as accountId:apiKey so sites can be listed."
+          : "Saved encrypted. Paste Shopify as shop:access-token, or Connect with your shop name." };
+      }
+      const res = id === "wix"
+        ? await fetch("https://www.wixapis.com/site-list/v2/sites/query", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: secretPart, "wix-account-id": head.trim() },
+            body: JSON.stringify({ query: { paging: { limit: 1 } } }), cache: "no-store",
+          })
+        : await fetch(`https://${head.toLowerCase().replace(/\.myshopify\.com$/, "")}.myshopify.com/admin/api/2025-01/shop.json`, {
+            headers: { "X-Shopify-Access-Token": secretPart }, cache: "no-store",
+          });
+      return res.ok
+        ? { verified: true, note: "Connection verified." }
+        : { verified: false, note: `Provider returned ${res.status}. Check the key.` };
+    } catch {
+      return { verified: false, note: "Could not reach provider to test." };
+    }
+  }
   const test = tests[id];
   if (!test) return { verified: false, note: "Saved encrypted. Live test not wired for this connector yet." };
   try {

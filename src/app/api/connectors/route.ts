@@ -8,6 +8,11 @@ import {
 } from "@/lib/connectors-oauth";
 import { getBillingStatus } from "@/lib/billing";
 import {
+  BLOCKED_CONNECTORS,
+  CONNECTORS_WIRED_MARKER,
+  connectorSetup,
+} from "@/lib/connectors-setup";
+import {
   envConnected,
   getConnectorKey,
   readVault,
@@ -31,19 +36,33 @@ export async function GET(request: NextRequest) {
   // them as connected; other users connect their own account/key.
   const access = await getBillingStatus(session).catch(() => null);
   const allowEnv = access?.reason === "admin";
-  const connectors = CONNECTOR_CATALOG.map((c) => ({
+  const connectors = CONNECTOR_CATALOG.map((c) => {
+    const setup = connectorSetup(c.id);
+    return {
     ...c,
+    // CONNECTORS-WIRED-1 setup surface: logo, auth type, exact missing
+    // env NAMES (never values), both-domain redirect URIs, checklist,
+    // exact block reason, and agent tool ids for this connector.
+    logoUrl: setup?.logoUrl ?? null,
+    authType: setup?.authType ?? c.auth,
+    missingEnv: setup?.missingEnv ?? [],
+    redirectUris: setup?.redirectUris ?? [],
+    setupChecklist: setup?.setupChecklist ?? [],
+    blockedReason: setup?.blockedReason ?? null,
+    toolIds: setup?.tools ?? [],
     // How Connect works for this entry, Muse-style:
     // oauth -> provider login/workspace/permissions/grant/callback;
     // api-key -> paste a key (encrypted, live-tested where wired).
     // Unsupported OAuth entries (Evernote OAuth1) use the paste-token
     // path; showing one-tap Connect would bounce forever on needs-setup.
-    connectMethod:
-      OAUTH_PROVIDERS[c.id] && !OAUTH_PROVIDERS[c.id].unsupported ? "oauth" : "api-key",
+    connectMethod: BLOCKED_CONNECTORS[c.id]
+      ? "blocked"
+      : OAUTH_PROVIDERS[c.id] && !OAUTH_PROVIDERS[c.id].unsupported
+        ? "oauth"
+        : "api-key",
     unsupported: OAUTH_PROVIDERS[c.id]?.unsupported ?? null,
     oauthReady: oauthReady(c.id),
-    // Setup internals (env names, redirect URIs) stay server-side; the
-    // client only needs to know whether one-tap login is ready.
+    // Missing env NAMES + redirect URIs are owner setup info (no values).
     mcpUrl: OAUTH_PROVIDERS[c.id]?.mcpUrl ?? null,
     apiKeyUrl: API_KEY_URLS[c.id] ?? null,
     accountLabel: vault[c.id]?.label ?? null,
@@ -55,9 +74,14 @@ export async function GET(request: NextRequest) {
           : "saved-unverified"
         : OAUTH_PROVIDERS[c.id] && !OAUTH_PROVIDERS[c.id].unsupported && !oauthReady(c.id)
           ? "needs-setup"
-          : "needs-login",
-  }));
-  return Response.json({ ok: true, connectors });
+          : BLOCKED_CONNECTORS[c.id]
+            ? "blocked"
+            : c.id === "plaid"
+              ? "needs-setup"
+              : "needs-login",
+    };
+  });
+  return Response.json({ ok: true, marker: CONNECTORS_WIRED_MARKER, connectors });
 }
 
 export async function POST(request: NextRequest) {
@@ -70,6 +94,10 @@ export async function POST(request: NextRequest) {
   };
   const def = CONNECTOR_CATALOG.find((c) => c.id === body.id);
   if (!def) return Response.json({ error: "Unknown connector." }, { status: 400 });
+  if (BLOCKED_CONNECTORS[def.id]) {
+    // No fake paste-token path for connectors with no real token API.
+    return Response.json({ error: BLOCKED_CONNECTORS[def.id] }, { status: 400 });
+  }
 
   if (body.action === "test") {
     const key = await getConnectorKey(def.id, session.ownerKey);

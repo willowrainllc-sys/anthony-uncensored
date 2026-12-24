@@ -74,8 +74,8 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
   gmail: google(["https://www.googleapis.com/auth/gmail.readonly"]),
   "google-calendar": google(["https://www.googleapis.com/auth/calendar.readonly"]),
   "google-drive": google(["https://www.googleapis.com/auth/drive.readonly"]),
-  "google-docs": google(["https://www.googleapis.com/auth/documents.readonly"]),
-  "google-sheets": google(["https://www.googleapis.com/auth/spreadsheets.readonly"]),
+  "google-docs": google(["https://www.googleapis.com/auth/documents.readonly", "https://www.googleapis.com/auth/drive.readonly"]), // drive.readonly powers google-docs.search
+  "google-sheets": google(["https://www.googleapis.com/auth/spreadsheets.readonly", "https://www.googleapis.com/auth/drive.readonly"]), // drive.readonly powers google-sheets.search
   "google-contacts": google(["https://www.googleapis.com/auth/contacts.readonly"]),
   "google-tasks": google(["https://www.googleapis.com/auth/tasks.readonly"]),
   "google-slides": google(["https://www.googleapis.com/auth/presentations.readonly"]),
@@ -240,15 +240,15 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     scopes: ["read_products", "read_orders"],
   },
   // Meta family.
-  facebook: meta(["public_profile", "email"]),
+  facebook: meta(["public_profile", "email", "pages_show_list"]), // pages_show_list powers facebook.pages
   "facebook-graph": meta(["public_profile", "email"]),
-  messenger: meta(["pages_messaging"]),
+  messenger: meta(["pages_messaging", "pages_show_list", "pages_read_engagement"]), // page list + conversation reads
   "meta-business-manager": meta(["business_management"]),
   instagram: {
     env: "INSTAGRAM",
     authorizeUrl: "https://www.instagram.com/oauth/authorize",
     tokenUrl: "https://api.instagram.com/oauth/access_token",
-    scopes: ["instagram_business_basic"],
+    scopes: ["instagram_business_basic"], // media reads ride on basic
     userinfoUrl: "https://graph.instagram.com/me?fields=username",
     userinfoLabel: (d) => (typeof d.username === "string" ? d.username : undefined),
   },
@@ -256,7 +256,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     env: "THREADS",
     authorizeUrl: "https://threads.net/oauth/authorize",
     tokenUrl: "https://graph.threads.net/oauth/access_token",
-    scopes: ["threads_basic"],
+    scopes: ["threads_basic"], // post reads ride on basic
     userinfoUrl: "https://graph.threads.net/v1.0/me?fields=username",
     userinfoLabel: (d) => (typeof d.username === "string" ? d.username : undefined),
   },
@@ -300,6 +300,14 @@ export const API_KEY_URLS: Record<string, string> = {
   slack: "https://api.slack.com/apps",
   dropbox: "https://www.dropbox.com/developers/apps",
   evernote: "https://www.evernote.com/api/DeveloperToken.action",
+  wix: "https://manage.wix.com/account/api-keys",
+  plaid: "https://dashboard.plaid.com/developers/keys",
+  shopify: "https://admin.shopify.com/settings/apps/development",
+  canva: "https://www.canva.dev/docs/connect/",
+  instagram: "https://developers.facebook.com/apps/",
+  threads: "https://developers.facebook.com/apps/",
+  facebook: "https://developers.facebook.com/apps/",
+  messenger: "https://developers.facebook.com/apps/",
 };
 
 export function oauthCreds(id: string): { clientId: string; clientSecret: string } | null {

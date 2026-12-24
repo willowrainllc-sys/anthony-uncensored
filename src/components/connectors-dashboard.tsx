@@ -41,8 +41,15 @@ interface Connector {
   description: string;
   permissions: string[];
   status: string;
-  connectMethod?: "oauth" | "api-key";
+  connectMethod?: "oauth" | "api-key" | "blocked";
   oauthReady?: boolean;
+  logoUrl?: string | null;
+  authType?: string;
+  missingEnv?: string[];
+  redirectUris?: string[];
+  setupChecklist?: string[];
+  blockedReason?: string | null;
+  toolIds?: string[];
   mcpUrl?: string | null;
   apiKeyUrl?: string | null;
   accountLabel?: string | null;
@@ -77,7 +84,9 @@ function statusLabel(c: Connector): string {
     case "saved-unverified":
       return "Saved — test pending";
     case "needs-setup":
-      return "One-tap login coming";
+      return "Setup needed";
+    case "blocked":
+      return "Blocked";
     case "coming-soon":
       return "Coming soon";
     default:
@@ -194,6 +203,7 @@ export function ConnectorsDashboard() {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [apiKey, setApiKey] = useState("");
+  const [shop, setShop] = useState("");
   const [busy, setBusy] = useState<BusyAction>(null);
   const [tools, setTools] = useState<ConnectorToolStatus[]>([]);
   const [toolsError, setToolsError] = useState(false);
@@ -330,6 +340,7 @@ export function ConnectorsDashboard() {
   function openConnector(c: Connector) {
     setSelectedId(c.id);
     setApiKey("");
+    setShop("");
   }
 
   function closeSheet() {
@@ -842,6 +853,36 @@ export function ConnectorsDashboard() {
               </>
             ) : null}
 
+            {/* Exact block: no fake connect for Lovable/Replit/Hue. */}
+            {selected.connectMethod === "blocked" && selected.blockedReason ? (
+              <div className="mt-5 rounded-2xl border border-border bg-muted/50 px-4 py-3.5">
+                <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  <AlertCircle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  {selected.name} cannot connect yet
+                </p>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                  {selected.blockedReason}
+                </p>
+              </div>
+            ) : null}
+
+            {/* Shopify needs the shop host before the grant can start. */}
+            {selected.id === "shopify" && selected.oauthReady ? (
+              <div className="mt-5">
+                <label className="text-sm font-medium text-foreground" htmlFor="shopify-shop">
+                  Your shop name
+                </label>
+                <input
+                  id="shopify-shop"
+                  autoComplete="off"
+                  value={shop}
+                  onChange={(e) => setShop(e.target.value)}
+                  placeholder="mystore or mystore.myshopify.com"
+                  className="mt-2 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-brand/60"
+                />
+              </div>
+            ) : null}
+
             {/* One-tap provider login, ready to go. */}
             {selected.connectMethod === "oauth" &&
             selected.oauthReady &&
@@ -854,7 +895,14 @@ export function ConnectorsDashboard() {
                   {selected.mcpUrl ? " Agent tools unlock after the grant." : ""}
                 </p>
                 <a
-                  href={`/api/connectors/oauth/${selected.id}/start`}
+                  href={`/api/connectors/oauth/${selected.id}/start${selected.id === "shopify" && shop.trim() ? `?shop=${encodeURIComponent(shop.trim())}` : ""}`}
+                  aria-disabled={selected.id === "shopify" && !shop.trim()}
+                  onClick={(e) => {
+                    if (selected.id === "shopify" && !shop.trim()) {
+                      e.preventDefault();
+                      toast.error("Enter your shop name first, then connect.");
+                    }
+                  }}
                   className="brand-btn mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 text-sm font-semibold sm:w-auto"
                 >
                   {isConnected(selected) || isSaved(selected)
@@ -889,6 +937,7 @@ export function ConnectorsDashboard() {
             {/* API-key connect: the main path for key-based connectors,
                 the fallback/alternative everywhere a key page exists. */}
             {!isWorkspaceConnected(selected) &&
+            selected.connectMethod !== "blocked" &&
             (selected.connectMethod !== "oauth" || selected.apiKeyUrl) ? (
               <div className="mt-5 rounded-2xl border border-border bg-card/60 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -931,7 +980,15 @@ export function ConnectorsDashboard() {
                       void connectWithKey();
                     }
                   }}
-                  placeholder="Paste key — never paste keys in chat"
+                  placeholder={
+                    selected.id === "wix"
+                      ? "Paste accountId:apiKey — never paste keys in chat"
+                      : selected.id === "plaid"
+                        ? "Paste Plaid access_token — never paste keys in chat"
+                        : selected.id === "shopify"
+                          ? "Or paste shop:access-token — never paste keys in chat"
+                          : "Paste key — never paste keys in chat"
+                  }
                   className="mt-3 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-brand/60"
                 />
                 <p className="mt-2 text-xs text-muted-foreground">
@@ -954,6 +1011,44 @@ export function ConnectorsDashboard() {
                     `Connect ${selected.name}`
                   )}
                 </button>
+              </div>
+            ) : null}
+
+            {/* Owner setup checklist: exact missing env names (never
+                values), both-domain redirect URIs, and agent tools. */}
+            {(selected.setupChecklist?.length || selected.toolIds?.length) ? (
+              <div className="mt-5 rounded-2xl border border-border bg-card/60 p-4">
+                <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <Wrench className="size-3.5 text-brand" aria-hidden />
+                  Setup checklist
+                </h4>
+                {selected.missingEnv && selected.missingEnv.length > 0 ? (
+                  <p className="mt-2 break-words font-mono text-xs text-muted-foreground">
+                    Missing env: {selected.missingEnv.join(", ")}
+                  </p>
+                ) : null}
+                {selected.redirectUris && selected.redirectUris.length > 0 ? (
+                  <ul className="mt-2 space-y-1">
+                    {selected.redirectUris.map((uri) => (
+                      <li key={uri} className="break-all font-mono text-xs text-muted-foreground">
+                        {uri}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <ul className="mt-2 space-y-1.5">
+                  {(selected.setupChecklist ?? []).map((step) => (
+                    <li key={step} className="flex items-start gap-2 text-sm text-muted-foreground">
+                      <ChevronRight className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
+                      <span>{step}</span>
+                    </li>
+                  ))}
+                </ul>
+                {selected.toolIds && selected.toolIds.length > 0 ? (
+                  <p className="mt-3 break-words font-mono text-xs text-muted-foreground">
+                    Agent tools: {selected.toolIds.join(", ")}
+                  </p>
+                ) : null}
               </div>
             ) : null}
 
