@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { LanguageRow } from "./language-picker";
 /*SETTINGS-CLONE-1 Muse sheet layout, honest status*/
 const CAT:[string,string,string][]=[["gmail","Gmail","Productivity"],["notion","Notion","Productivity"],["outlook","Outlook Mail","Productivity"],["google-calendar","Google Calendar","Productivity"],["google-drive","Google Drive","Productivity"],["google-docs","Google Docs","Productivity"],["google-sheets","Google Sheets","Productivity"],["instagram","Instagram","Social"],["facebook","Facebook","Social"],["messenger","Messenger","Social"],["threads","Threads","Social"],["canva","Canva","Design"],["figma","Figma","Design"],["github","GitHub","Developer"],["lovable","Lovable","Developer"],["replit","Replit","Developer"],["vercel","Vercel","Developer"],["supabase","Supabase","Developer"],["shopify","Shopify","Commerce"],["stripe","Stripe","Commerce"],["wix","Wix","Commerce"],["square","Square","Commerce"],["plaid","Plaid Finances","Finance"],["philips-hue","Philips Hue","Home"],["gopuff","Gopuff","Delivery"],["lugg","Lugg","Delivery"],["uber-courier","Uber Courier","Delivery"]];
 const READY=new Set(["gmail","outlook","google-calendar","google-drive","google-docs","canva","figma","github","lovable","replit","vercel","shopify","stripe","wix","facebook","instagram","threads","messenger"]);
@@ -28,7 +29,7 @@ export function SettingsClone({brand}:{brand:string}){
    </>}
   </>;
  }
- else if(view==="general")body=group(<>{toggle("voice","Voice replies")}{toggle("notif","Notifications")}{row("Plan","Free 10 chats + 5 images/day","Pricing",()=>location.href="/pricing")}</>);
+ else if(view==="general")body=group(<><LanguageRow/>{toggle("voice","Voice replies")}{toggle("notif","Notifications")}{row("Plan","Free 10 chats + 5 images/day","Pricing",()=>location.href="/pricing")}</>);
  else if(view==="browser")body=group(<>{row("Live browser","Take the wheel / Hand it back","Open",()=>location.href="/workspace")}{row("Extension pairing","Chrome · Edge · Firefox · Brave","Pair",()=>location.href="/remote")}</>);
  else if(view==="wallet")body=group(<>{row(brand+" Pro","Stripe checkout · no card stored here","Subscribe",()=>location.href="/pricing")}</>);
  else if(view==="secure")body=group(<>{row("No raw secrets here","Passwords/codes never in chat. Secure Vault / official OAuth only.","",()=>{})}{row("Connector grants","","View",()=>setView("connectors"))}</>);
