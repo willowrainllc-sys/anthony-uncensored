@@ -13,11 +13,13 @@ import crypto from "crypto";
  * a DB table (see public/companion/README.md) — labelled honestly in UI.
  */
 export type RemoteCommandType =
-  | "ping" | "open_url" | "get_tabs" | "get_page_text"
-  | "click" | "type" | "screenshot" | "shell";
+  | "ping" | "open_url" | "navigate" | "get_tabs" | "get_page_text"
+  | "snapshot" | "extract" | "find" | "click" | "type" | "fill"
+  | "scroll" | "copy" | "screenshot" | "shell";
 
 export const REMOTE_COMMANDS: readonly RemoteCommandType[] = [
-  "ping", "open_url", "get_tabs", "get_page_text", "click", "type", "screenshot", "shell",
+  "ping", "open_url", "navigate", "get_tabs", "get_page_text", "snapshot",
+  "extract", "find", "click", "type", "fill", "scroll", "copy", "screenshot", "shell",
 ];
 
 export interface RemoteCommand {
