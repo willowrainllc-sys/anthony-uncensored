@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bell, Blocks, Cpu, GraduationCap, MessageSquarePlus, MessagesSquare, Mail, MonitorSmartphone, Newspaper, Trash2, X } from "lucide-react";
+import { Bell, Blocks, Cpu, GraduationCap, MessageSquarePlus, MessagesSquare, LayoutGrid, Mail, MonitorSmartphone, Newspaper, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BrandLockup } from "@/components/brand";
@@ -83,6 +83,9 @@ export function Sidebar({
         <nav aria-label="App" className="px-3 pb-2">
           <a href="/feed" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
             <Newspaper className="size-4" /> Feed
+          </a>
+          <a href="/workspace" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
+            <LayoutGrid className="size-4" /> Workspace
           </a>
           <a href="/connectors" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">Connectors</a>
           <a href="/agent" className="flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted">
