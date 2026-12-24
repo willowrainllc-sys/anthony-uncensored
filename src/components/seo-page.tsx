@@ -8,7 +8,7 @@ export default function SeoPage({title,intro,sections}:{title:string;intro:strin
     {sections.map(s=>(<section key={s.h}><h2>{s.h}</h2><p>{s.p}</p></section>))}
     <h2>{free?"Free to start, Pro when your team grows":"Free to start, Pro when you need more"}</h2>
     <p>Every account starts free with 10 chats and 5 images per day — no trial and no card required to start. {SITE.name} Pro is $15/month for unlimited use, cancel anytime. See <a href="/pricing">pricing</a>, <a href="/features">features</a> and <a href="/help">help</a>.</p>
-    <p><a href="/about">About</a> · <a href="/tutorial">Tutorial</a> · <a href="/contact">Contact</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+    <p><a href="/guides">Guides</a> · <a href="/use-cases">Use cases</a> · <a href="/faq">FAQ</a> · <a href="/about">About</a> · <a href="/tutorial">Tutorial</a> · <a href="/contact">Contact</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </main>);
 }
 export function seoMeta(path:string,anthony:[string,string],freechat:[string,string]){
