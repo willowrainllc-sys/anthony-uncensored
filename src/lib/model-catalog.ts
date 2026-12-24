@@ -31,11 +31,18 @@ export interface ModelDefinition {
 
 export interface ModelOption extends ModelDefinition {
   status: ModelStatus;
+  /** Engine that will actually serve this entry, when known (e.g. own-host). */
+  engine?: string;
+  /** Exact served model name on that engine, when it differs from id. */
+  servedModel?: string;
   /** True when this entry is the "Auto" router. */
   auto?: boolean;
 }
 
 export const AUTO_ID = "auto";
+
+/** Catalogue id for our own-hosted Ollama model (gen-x gateway). */
+export const OWN_HOST_ID = "own-host/eriktonon-deepseek-v4.1-flash-1017";
 
 /**
  * Auto is not a model, it is a router: the server inspects the last message and
@@ -46,13 +53,22 @@ export const AUTO_MODEL: ModelOption = {
   label: "Auto",
   modality: "chat",
   provider: "local",
-  blurb: "DeepSeek V4.1 Flash Uncensored first; honest fallback only if unavailable.",
+  blurb: "Own-host first when seated; honest fallback only if unavailable.",
   status: "ready",
   auto: true,
 };
 
 export const MODEL_CATALOG: readonly ModelDefinition[] = [
-  // --- Chat: Auto #1 ------------------------------------------------------
+  // --- Chat: Auto #1 when seated (own host, no provider key) -------------
+  {
+    id: OWN_HOST_ID,
+    label: "Own host · DeepSeek V4.1 Flash 1017 (9B)",
+    modality: "chat",
+    provider: "local",
+    blurb: "Auto #1 when seated. Our own host serving eriktonon/deepseek-v4.1-flash-1017:latest (9B) — not the 763B 1214 Uncensored weights. Needs OWN_OLLAMA_BASE_URL + OWN_GATEWAY_TOKEN seated (or OLLAMA_URL/OLLAMA_API_KEY).",
+    tag: "own-host",
+  },
+  // --- Chat: provider-key uncensored (only if a key is ever seated) ------
   {
     id: "deepseek-v4.1-flash-1214-uncensored",
     label: "DeepSeek V4.1 Flash 1214 Uncensored",

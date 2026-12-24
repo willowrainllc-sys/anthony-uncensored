@@ -12,6 +12,10 @@ export interface ChatStreamEvent {
   sessionId?: string;
   /** Human label of the model that produced this reply. */
   model?: string;
+  /** Engine that actually ran, e.g. "own-host". */
+  engine?: string;
+  /** Exact served model name on that engine. */
+  servedModel?: string;
   browser?: {
     status: "loading" | "done" | "failed";
     url: string;

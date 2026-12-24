@@ -3,6 +3,7 @@ import {
   AUTO_ID,
   AUTO_MODEL,
   MODEL_CATALOG,
+  OWN_HOST_ID,
   type ModelModality,
   type ModelOption,
 } from "./model-catalog";
@@ -21,7 +22,14 @@ export function resolveModelOptions(): ModelOption[] {
   const openUncensoredReady = Boolean(envValue("OPENUNCENSORED_API_KEY"));
   const chutesReady = Boolean(envValue("CHUTES_API_KEY"));
   const openrouterReady = Boolean(envValue("OPENROUTER_API_KEY"));
-  const ollamaReady = Boolean(envValue("OLLAMA_URL"));
+  // Own-host seated via either env spelling (see llm.ts ownHostStatus).
+  const ollamaReady = Boolean(
+    envValue("OLLAMA_URL") || envValue("OWN_OLLAMA_BASE_URL"),
+  );
+  const ownHostModelName =
+    envValue("OLLAMA_MODEL") ||
+    envValue("OWN_OLLAMA_MODEL") ||
+    "eriktonon/deepseek-v4.1-flash-1017:latest";
 
   return MODEL_CATALOG.map((model) => {
     let status: ModelOption["status"];
@@ -42,6 +50,17 @@ export function resolveModelOptions(): ModelOption[] {
       status = ollamaReady ? "ready" : "local";
     } else {
       status = "local";
+    }
+    if (model.id === OWN_HOST_ID) {
+      return {
+        ...model,
+        status: ollamaReady ? "ready" : "local",
+        engine: "own-host",
+        servedModel: ownHostModelName,
+        blurb: ollamaReady
+          ? `Auto #1. Own host seated, serving ${ownHostModelName} (engine=own-host). Not the 763B 1214 Uncensored weights.`
+          : model.blurb,
+      };
     }
     return { ...model, status };
   });
@@ -98,29 +117,42 @@ export function routeAutoMessage(
 
   const chats = ready("chat");
   if (chats.length > 0) {
-    // Auto #1 period: DeepSeek V4.1 Flash Uncensored (OpenUncensored, then
-    // Chutes abliterated), then Ideavo DeepSeek, then honest free fallback.
+    // Auto #1 period: OWN HOST first when seated (local is only "ready"
+    // when OWN_OLLAMA_BASE_URL/OLLAMA_URL is seated — no provider key).
+    // Then provider-key uncensored if ever seated, Ideavo, honest fallback.
     const pick = (special?: (c: ModelOption) => boolean) => {
-      for (const provider of ["openuncensored", "chutes", "ideavo", "openrouter", "local", "huggingface", "free"] as const) {
+      for (const provider of ["local", "openuncensored", "chutes", "ideavo", "openrouter", "huggingface", "free"] as const) {
         const group = chats.filter((c) => c.provider === provider);
         if (group.length === 0) continue;
-        return (special && group.find(special)) ?? group[0];
+        const ordered =
+          provider === "local"
+            ? [...group].sort(
+                (a, b) =>
+                  (a.id === OWN_HOST_ID ? -1 : 0) -
+                  (b.id === OWN_HOST_ID ? -1 : 0),
+              )
+            : group;
+        return (special && ordered.find(special)) ?? ordered[0];
       }
       return chats[0];
     };
+    const reasonFor = (m: ModelOption, suffix = "") =>
+      m.provider === "local"
+        ? `Chose own-host ${m.servedModel ?? m.label} (engine=own-host)${suffix}`
+        : `Chose ${m.label}${suffix}`;
     if (CODE_HINTS.test(message)) {
       const preferred = pick((c) => /deepseek|qwen/i.test(c.label));
       return {
         modelId: preferred.id,
         modality: "chat",
-        reason: `Chose ${preferred.label} for coding`,
+        reason: reasonFor(preferred, " for coding"),
       };
     }
     const preferred = pick();
     return {
       modelId: preferred.id,
       modality: "chat",
-      reason: `Chose ${preferred.label}`,
+      reason: reasonFor(preferred),
     };
   }
 

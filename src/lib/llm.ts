@@ -1,5 +1,5 @@
 import "server-only";
-import type { ModelOption } from "./model-catalog";
+import { OWN_HOST_ID, type ModelOption } from "./model-catalog";
 import { envValue } from "./env";
 
 /**
@@ -12,6 +12,12 @@ export interface ChatTarget {
   baseUrl: string;
   apiKey: string;
   model: string;
+  /** Engine disclosure, e.g. "own-host" for our own Ollama gateway. */
+  engine?: string;
+  /** Human disclosure label, e.g. "Own host · <served model>". */
+  label?: string;
+  /** Upstream timeout; own-host CPU inference needs a long one. */
+  timeoutMs?: number;
 }
 
 export class ModelUnavailableError extends Error {
@@ -40,6 +46,52 @@ const OLLAMA_ALIASES: Record<string, string> = {
 function ollamaBaseUrl(raw: string) {
   const url = raw.trim().replace(/\/+$/, "");
   return /\/v1$/.test(url) ? url : `${url}/v1`;
+}
+
+/**
+ * Own-host (gen-x Ollama behind our gateway). No provider key, no pay:
+ * the token is our own invented gateway token. Both env spellings work so
+ * one seated set serves Anthony, FreeChat and ASI:
+ *   OWN_OLLAMA_BASE_URL / OWN_OLLAMA_MODEL / OWN_GATEWAY_TOKEN
+ *   OLLAMA_URL          / OLLAMA_MODEL      / OLLAMA_API_KEY
+ * Honest label: the seated 9B is NOT the 763B 1214 Uncensored weights.
+ */
+export const OWN_HOST_ENGINE = "own-host";
+export const OWN_HOST_DEFAULT_MODEL =
+  "eriktonon/deepseek-v4.1-flash-1017:latest";
+
+export function ownHostBaseUrlRaw(): string {
+  return envValue("OLLAMA_URL") || envValue("OWN_OLLAMA_BASE_URL") || "";
+}
+
+export function ownHostModel(): string {
+  return (
+    envValue("OLLAMA_MODEL") ||
+    envValue("OWN_OLLAMA_MODEL") ||
+    OWN_HOST_DEFAULT_MODEL
+  );
+}
+
+export function ownHostSeated(): boolean {
+  return Boolean(ownHostBaseUrlRaw());
+}
+
+export function ownHostStatus() {
+  const seated = ownHostSeated();
+  return {
+    seated,
+    needsHost: !seated,
+    engine: OWN_HOST_ENGINE,
+    model: ownHostModel(),
+    envNames: [
+      "OWN_OLLAMA_BASE_URL",
+      "OWN_OLLAMA_MODEL",
+      "OWN_GATEWAY_TOKEN",
+      "OLLAMA_URL",
+      "OLLAMA_MODEL",
+      "OLLAMA_API_KEY",
+    ],
+  };
 }
 
 export function getHfToken() {
@@ -134,17 +186,27 @@ export function resolveChatTarget(model: ModelOption): ChatTarget {
   }
 
   if (model.provider === "local") {
-    const endpoint = envValue("OLLAMA_URL");
+    const endpoint = ownHostBaseUrlRaw();
     if (!endpoint) {
       throw new ModelUnavailableError(
-        `${model.label} needs a GPU runtime. Start vLLM/Ollama on a GPU host and set OLLAMA_URL to its OpenAI-compatible endpoint.`,
+        `${model.label} needs our own host seated. Set OWN_OLLAMA_BASE_URL (or OLLAMA_URL) to the own-host gateway OpenAI-compatible endpoint, plus OWN_GATEWAY_TOKEN (or OLLAMA_API_KEY).`,
         "MODEL_LOCAL_ONLY",
       );
     }
+    const servedModel =
+      envValue("OLLAMA_MODEL") ||
+      envValue("OWN_OLLAMA_MODEL") ||
+      OLLAMA_ALIASES[model.id] ||
+      (model.id === OWN_HOST_ID ? OWN_HOST_DEFAULT_MODEL : model.id);
     return {
       baseUrl: ollamaBaseUrl(endpoint),
-      apiKey: envValue("OLLAMA_API_KEY") || "ollama",
-      model: envValue("OLLAMA_MODEL") || OLLAMA_ALIASES[model.id] || model.id,
+      apiKey:
+        envValue("OLLAMA_API_KEY") || envValue("OWN_GATEWAY_TOKEN") || "ollama",
+      model: servedModel,
+      engine: OWN_HOST_ENGINE,
+      label: `Own host · ${servedModel}`,
+      // CPU-slow own host: long timeout, streamed (route maxDuration=120).
+      timeoutMs: 110_000,
     };
   }
 

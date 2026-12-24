@@ -26,7 +26,11 @@ import {
   routeAutoMessage,
   resolveRequestedModel,
 } from "@/lib/model-router";
-import { resolveChatTarget, ModelUnavailableError } from "@/lib/llm";
+import {
+  resolveChatTarget,
+  ModelUnavailableError,
+  type ChatTarget,
+} from "@/lib/llm";
 import { executeTool, routeToolIntent } from "@/lib/connector-tools";
 import { selectedProviderTarget } from "@/lib/provider-server";
 import { callMcpTool, listMcpTools } from "@/lib/mcp-server";
@@ -566,7 +570,15 @@ export async function POST(request: NextRequest) {
   // Bring-your-own provider (hamburger Provider panel): when the user has
   // selected one, chat routes through their key/model. Upstream failure
   // still falls back to the free chain below, honestly labelled.
-  const providerTarget = await selectedProviderTarget().catch(() => null);
+  // Own-host first: when Auto/explicit pick chose the own-host (local)
+  // model, a bring-your-own provider selection must not pre-empt it.
+  const ownHostChosen = chatModel.provider === "local";
+  const fallbackLabel = ownHostChosen
+    ? "Free public chat (fallback — own-host unavailable)"
+    : "Free public chat";
+  const providerTarget = ownHostChosen
+    ? null
+    : await selectedProviderTarget().catch(() => null);
 
   if (!providerTarget && chatModel.provider === "free") {
     try {
@@ -589,7 +601,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  let target;
+  let target: ChatTarget & { label?: string };
   try {
     target = providerTarget ?? resolveChatTarget(chatModel);
   } catch (error) {
@@ -599,7 +611,7 @@ export async function POST(request: NextRequest) {
       return withQuota(streamTextAnswer(
         answer,
         persistedSessionId,
-        "Free public chat",
+        fallbackLabel,
         (message) => store.append(persistedSessionId, message),
       ));
     } catch (error) {
@@ -632,18 +644,31 @@ export async function POST(request: NextRequest) {
         ],
       }),
       cache: "no-store",
+      // Long timeout for CPU-slow own-host (110s); streamed response.
+      signal: AbortSignal.timeout(target.timeoutMs ?? 60_000),
     });
   } catch (error) {
-    return Response.json(
-      {
-        error: "Could not reach the model provider. Try again.",
-        code: "UPSTREAM_UNREACHABLE",
-        upstream: {
-          detail: (error as Error).message.slice(0, 240),
+    // Fallback only on error, honestly labelled (own-host disclosure).
+    try {
+      const answer = await fetchFreeAnswer(messages);
+      return withQuota(streamTextAnswer(
+        answer,
+        persistedSessionId,
+        fallbackLabel,
+        (message) => store.append(persistedSessionId, message),
+      ));
+    } catch {
+      return Response.json(
+        {
+          error: "Could not reach the model provider. Try again.",
+          code: "UPSTREAM_UNREACHABLE",
+          upstream: {
+            detail: (error as Error).message.slice(0, 240),
+          },
         },
-      },
-      { status: 502 },
-    );
+        { status: 502 },
+      );
+    }
   }
 
   if (!upstream.ok || !upstream.body) {
@@ -654,7 +679,7 @@ export async function POST(request: NextRequest) {
       return withQuota(streamTextAnswer(
         answer,
         persistedSessionId,
-        "Free public chat",
+        fallbackLabel,
         (message) => store.append(persistedSessionId, message),
       ));
     } catch (error) {
@@ -683,7 +708,11 @@ export async function POST(request: NextRequest) {
           sse({
             type: "session",
             sessionId: persistedSessionId,
-            model: providerTarget ? providerTarget.label : chatModel.label,
+            model: providerTarget
+              ? providerTarget.label
+              : (target.label ?? chatModel.label),
+            engine: target.engine,
+            servedModel: target.model,
           }),
         ),
       );
