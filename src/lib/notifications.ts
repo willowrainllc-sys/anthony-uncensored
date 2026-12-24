@@ -28,7 +28,8 @@ export interface ApprovalDetail {
   executor:
     | { type: "connector-tool"; tool: string }
     | { type: "mcp-tool"; server: string; tool: string }
-    | { type: "test" };
+    | { type: "test" }
+    | { type: "agent-task"; taskId: string };
   status: "pending" | "allowed" | "denied" | "expired" | "failed";
   result?: string;
   decidedAt?: string;

@@ -31,6 +31,7 @@ import { executeTool, routeToolIntent } from "@/lib/connector-tools";
 import { selectedProviderTarget } from "@/lib/provider-server";
 import { callMcpTool, listMcpTools } from "@/lib/mcp-server";
 import { createApproval } from "@/lib/notifications-server";
+import { saveAgentTask, listAgentTasks } from "@/lib/agent-tasks";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -450,14 +451,19 @@ export async function POST(request: NextRequest) {
     }
     const taskM = t.match(/^(?:create|save|add) (?:a )?task[: ]+(.+)$/i);
     if (taskM) {
+      const saved = await saveAgentTask(session.ownerKey, taskM[1]);
       createApproval(session.ownerKey, {
         action: "task/run", target: `Task · ${taskM[1].slice(0, 120)}`,
-        args: { title: taskM[1] }, executor: { type: "connector-tool", tool: "task/run" },
+        args: { title: taskM[1], taskId: saved.task.id },
+        executor: { type: "agent-task", taskId: saved.task.id },
       });
-      return reply(`✅ **Task saved:** ${taskM[1]}\n\nApproval card popped up — tap **Allow** and I'll work it and report back here, or **Deny** and nothing runs.`);
+      return reply(`✅ **Task saved:** ${taskM[1]} · status ${saved.task.status}${saved.durable ? "" : " (memory until database table seated)"}\n\nApproval card popped up — tap **Allow** and I'll work it and report back here, or **Deny** and nothing runs.`);
     }
     if (/^(my tasks|list tasks|show tasks|task list)\.?$/i.test(t)) {
-      return reply("🗂️ Say **create task: …** and I'll save it, pop the approval card, work it, and report back. Approvals waiting on you show as cards here.");
+      const listed = await listAgentTasks(session.ownerKey);
+      return reply(listed.tasks.length
+        ? `🗂️ **Your tasks** (${listed.store}):\n${listed.tasks.map((x) => `- ${x.title} · ${x.status}`).join("\n")}`
+        : "🗂️ No tasks saved yet — say **create task: …** and I'll save it and pop the approval card.");
     }
     if (/connectors? (working|status|list)|what connectors/i.test(t)) {
       return reply("🔌 **Connectors** — open [Connectors](/connectors) to see connected vs available, tap Connect on one (Gmail, Calendar, Drive, GitHub…), then ask me to run it and I will. Writes always pop an approval card first.");

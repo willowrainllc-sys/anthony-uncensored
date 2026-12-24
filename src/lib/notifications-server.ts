@@ -190,6 +190,10 @@ export async function decideApproval(
   n.approval.decidedAt = new Date().toISOString();
 
   if (decision === "deny") {
+    if (n.approval.executor.type === "agent-task") {
+      const { denyAgentTask } = await import("./agent-tasks");
+      await denyAgentTask(ownerKey, n.approval.executor.taskId).catch(() => {});
+    }
     n.approval.status = "denied";
     n.approval.result = "Denied by you — nothing ran.";
     return { ok: true, item: n };
@@ -210,6 +214,12 @@ export async function decideApproval(
       const outcome = await callMcpTool(ex.server, ex.tool, n.approval.args, true, { ownerKey });
       if (!outcome.ok) throw new Error(outcome.error || "MCP tool failed.");
       result = outcome.result;
+    } else if (ex.type === "agent-task") {
+      const { completeAgentTask } = await import("./agent-tasks");
+      const outcome = await completeAgentTask(ownerKey, ex.taskId);
+      if (!outcome.ok) throw new Error(outcome.error || "Task decide failed.");
+      result = { task: outcome.task, durable: outcome.durable,
+        message: "Approved — task saved for the agent to work." };
     } else {
       result = { test: true, message: "Test approval allowed — pipeline verified." };
     }
