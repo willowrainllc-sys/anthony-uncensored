@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-const UPDATED = "December 22, 2026";
+const UPDATED = "December 23, 2026";
 
 export default function PrivacyPage() {
   return (
@@ -52,9 +52,40 @@ export default function PrivacyPage() {
             <h2 className="text-base font-semibold text-foreground">Service providers</h2>
             <p className="mt-2">
               We rely on a small number of processors to run the service:
-              Supabase (authentication and database), our hosting provider, and
-              the model provider that generates responses. Images you create may
+              Supabase (authentication and database for the web app), Vercel
+              (hosting), and the model providers that generate responses. Images you create may
               be stored in Supabase Storage and served from a public URL.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-base font-semibold text-foreground">
+              Public connector (MCP) tools
+            </h2>
+            <p className="mt-2">
+              We also offer free public connector tools over MCP (Model Context
+              Protocol) that other assistants can call. The connector requires
+              no account and no authentication, and it does not create an
+              account profile. It receives only what is sent to a tool: your
+              prompt and any context you include, a public URL you ask it to
+              read, date details, job/quote scope details, or image-prompt
+              details. That input is processed only to answer the tool call.
+            </p>
+            <p className="mt-2">
+              For the ask tool, your prompt and context are sent to a
+              free/keyless third-party model provider to generate the answer,
+              and the answering model is disclosed in the reply. Those
+              providers process the prompt under their own terms and privacy
+              policies. Do not send secrets, passwords, payment details, or
+              other sensitive personal information to any connector tool.
+            </p>
+            <p className="mt-2">
+              The connector is hosted on Vercel. Your IP address is processed
+              in memory for rate limiting and abuse prevention, and
+              server/hosting logs may be kept for security and operations.
+              We do not sell personal information received through the
+              connector. For privacy or deletion requests about connector
+              data, email willow.rain.llc@gmail.com.
             </p>
           </section>
 
@@ -70,16 +101,16 @@ export default function PrivacyPage() {
             <h2 className="text-base font-semibold text-foreground">Your choices</h2>
             <p className="mt-2">
               You can delete individual chats from the sidebar at any time. To
-              delete your account and all associated data, email us and we will
-              remove it.
+              delete your account and all associated data, email
+              willow.rain.llc@gmail.com and we will remove it.
             </p>
           </section>
 
           <section>
             <h2 className="text-base font-semibold text-foreground">Contact</h2>
             <p className="mt-2">
-              Questions about privacy? Reach us through the contact details on
-              our main site.
+              Questions about privacy, or a deletion request? Email
+              willow.rain.llc@gmail.com.
             </p>
           </section>
         </div>

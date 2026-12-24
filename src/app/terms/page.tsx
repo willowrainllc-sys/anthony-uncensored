@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/terms" },
 };
 
-const UPDATED = "December 22, 2026";
+const UPDATED = "December 23, 2026";
 
 export default function TermsPage() {
   return (
@@ -82,6 +82,20 @@ export default function TermsPage() {
 
           <section>
             <h2 className="text-base font-semibold text-foreground">
+              Public connector (MCP) tools
+            </h2>
+            <p className="mt-2">
+              Our free public connector tools (MCP) are read-only, require no
+              account, and accept no payments. Rate limits apply and free
+              model providers may queue or be unavailable. Do not send
+              secrets, passwords, or payment details to any tool. Connector
+              data handling is described in our Privacy Policy; contact
+              willow.rain.llc@gmail.com with questions.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-base font-semibold text-foreground">
               Availability and changes
             </h2>
             <p className="mt-2">
@@ -95,8 +109,7 @@ export default function TermsPage() {
           <section>
             <h2 className="text-base font-semibold text-foreground">Contact</h2>
             <p className="mt-2">
-              Questions about these terms? Reach us through the contact details
-              on our main site.
+              Questions about these terms? Email willow.rain.llc@gmail.com.
             </p>
           </section>
         </div>
