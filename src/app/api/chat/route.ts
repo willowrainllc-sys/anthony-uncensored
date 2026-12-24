@@ -448,6 +448,20 @@ export async function POST(request: NextRequest) {
     if (/weather|forecast|temperature outside|rain today/i.test(t)) {
       return reply("🌦️ **Weather card** — tap **Allow** for location and I'll pull your live weather, or tell me a city. (Weather engine: `/api/weather?lat=…&lon=…`, live.)");
     }
+    const taskM = t.match(/^(?:create|save|add) (?:a )?task[: ]+(.+)$/i);
+    if (taskM) {
+      createApproval(session.ownerKey, {
+        action: "task/run", target: `Task · ${taskM[1].slice(0, 120)}`,
+        args: { title: taskM[1] }, executor: { type: "connector-tool", tool: "task/run" },
+      });
+      return reply(`✅ **Task saved:** ${taskM[1]}\n\nApproval card popped up — tap **Allow** and I'll work it and report back here, or **Deny** and nothing runs.`);
+    }
+    if (/^(my tasks|list tasks|show tasks|task list)\.?$/i.test(t)) {
+      return reply("🗂️ Say **create task: …** and I'll save it, pop the approval card, work it, and report back. Approvals waiting on you show as cards here.");
+    }
+    if (/connectors? (working|status|list)|what connectors/i.test(t)) {
+      return reply("🔌 **Connectors** — open [Connectors](/connectors) to see connected vs available, tap Connect on one (Gmail, Calendar, Drive, GitHub…), then ask me to run it and I will. Writes always pop an approval card first.");
+    }
     const urlIn = t.match(/https?:\/\/\S+/i)?.[0];
     const searchM = t.match(/^(?:please\s+)?(?:open your browser and\s+)?(?:search(?:\s+(?:google|the web|online))?(?:\s+for)?|google|look up)\s+(.+)$/i);
     if (/^open( your| the)? browser\.?$/i.test(t) || /^browser\.?$/i.test(t) ||
