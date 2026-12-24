@@ -154,16 +154,13 @@ const FREE_MODELS = [
   "deepseek",
 ];
 
-// Honest fallback only when DeepSeek V4.1 Flash Uncensored (Auto #1) is
-// unavailable: stock DeepSeek V4.1 Flash first, then other free providers.
-// The answering model is disclosed in the session event, never relabeled.
-const FREE_PROVIDERS: { url: string; model: string; label: string }[] = [
-  { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "DeepSeek-V4.1-Flash-1017", label: "Fallback · OVH DeepSeek-V4.1-Flash-1017 (stock)" },
-  { url: "https://ai-gateway.kilo.ai/api/v1/chat/completions", model: "kilo-auto/free", label: "Fallback · Kilo kilo-auto/free" },
-  { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "gpt-oss-120b", label: "Fallback · gpt-oss-120b" },
-  { url: "https://api.llm7.io/v1/chat/completions", model: "gpt-oss:20b", label: "Fallback · gpt-oss:20b" },
-  { url: "https://keylessai.thryx.workers.dev/v1/chat/completions", model: "gpt-4o-mini", label: "Fallback · gpt-4o-mini" },
-  { url: "https://text.pollinations.ai/openai", model: "openai-fast", label: "Fallback · openai-fast" },
+const FREE_PROVIDERS: { url: string; model: string }[] = [
+  { url: "https://ai-gateway.kilo.ai/api/v1/chat/completions", model: "kilo-auto/free" },
+  { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "DeepSeek-V4.1-Flash-1017" },
+  { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "gpt-oss-120b" },
+  { url: "https://api.llm7.io/v1/chat/completions", model: "gpt-oss:20b" },
+  { url: "https://keylessai.thryx.workers.dev/v1/chat/completions", model: "gpt-4o-mini" },
+  { url: "https://text.pollinations.ai/openai", model: "openai-fast" },
 ];
 
 async function fetchOpenAiAnswer(
@@ -192,11 +189,11 @@ async function fetchOpenAiAnswer(
   return text;
 }
 
-async function fetchFreeAnswer(messages: ChatMessage[]): Promise<{ answer: string; label: string }> {
+async function fetchFreeAnswer(messages: ChatMessage[]): Promise<string> {
   const errors: string[] = [];
   for (const provider of FREE_PROVIDERS) {
     try {
-      return { answer: await fetchOpenAiAnswer(provider.url, provider.model, messages), label: provider.label };
+      return await fetchOpenAiAnswer(provider.url, provider.model, messages);
     } catch (error) {
       errors.push((error as Error).message);
     }
@@ -340,76 +337,25 @@ export async function POST(request: NextRequest) {
       ? options.find((o) => o.id === decision.modelId) ?? null
       : null);
 
-  // Agent browser task: any browse/check/search ask with a URL (or a
-  // web-search ask) pops the browser up in chat and the agent handles
-  // it — navigate, follow a named link, read the page, answer from it.
-  const rawAsk = lastUserMessage.content.trim();
-  const urlInAsk = rawAsk.match(/https?:\/\/[^\s)]+/i)?.[0]?.replace(/[.,!?]+$/, "");
-  const searchAsk = rawAsk.match(/^(?:please\s+)?(?:search(?:\s+the\s+(?:web|internet))?(?:\s+for)?|look\s+up|google)\s+(.+)$/i);
-  const browseVerb = /\b(open|browse|visit|read|fetch|check|look at|go to|summar|what does|what is on|tell me|find|show me)\b/i.test(rawAsk);
-  const browseUrl = urlInAsk && (browseVerb || rawAsk === urlInAsk)
-    ? urlInAsk
-    : searchAsk
-      ? `https://www.bing.com/search?q=${encodeURIComponent(searchAsk[1].trim())}`
-      : null;
-  if (browseUrl) {
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream<Uint8Array>({
-      async start(controller) {
-        const send = (event: ChatStreamEvent) => controller.enqueue(encoder.encode(sse(event)));
-        send({ type: "session", sessionId: persistedSessionId, model: "Agent browser" });
-        send({ type: "browser", browser: { status: "loading", url: browseUrl, task: rawAsk, steps: [`Opening ${browseUrl}`] } });
-        let answer: string;
-        try {
-          const steps = [`Opened ${browseUrl}`];
-          let outcome = await callMcpTool("playwright", "browser_navigate", { url: browseUrl }, false, { ownerKey: session.ownerKey });
-          if (!outcome.ok) throw new Error(outcome.error ?? "Browser could not open that page.");
-          let page = outcome.result as { title?: string; text?: string; url?: string; via?: string; screenshot?: string; links?: { text: string; href: string }[] };
-          // Follow a link the user named ("click More information…").
-          const clickAsk = rawAsk.match(/\b(?:click|follow|open)\s+(?:the\s+)?["“]([^"”]+)["”]/i)?.[1]
-            ?? rawAsk.match(/\bclick\s+(?:the\s+)?([\w ]{3,40}?)(?:\s+link)?(?:\s+and\b|\s*$)/i)?.[1];
-          if (clickAsk && page.links?.length) {
-            const want = clickAsk.trim().toLowerCase(); const link = page.links.find((l) => l.text.trim().toLowerCase() === want) ?? page.links.find((l) => l.text.toLowerCase().includes(want));
-            if (link) {
-              steps.push(`Clicked "${link.text}"`);
-              send({ type: "browser", browser: { status: "loading", url: link.href, task: rawAsk, steps } });
-              // The user explicitly asked for this click in this message.
-              outcome = await callMcpTool("playwright", "browser_click", { url: page.url ?? browseUrl, text: link.text }, true, { ownerKey: session.ownerKey });
-              if (!outcome.ok) {
-                outcome = await callMcpTool("playwright", "browser_navigate", { url: link.href }, false, { ownerKey: session.ownerKey });
-              }
-              if (outcome.ok) page = outcome.result as typeof page;
-            }
-          }
-          const pageText = (page.text ?? "").slice(0, 6000);
-          send({ type: "browser", browser: {
-            status: "done", url: page.url ?? browseUrl, task: rawAsk,
-            title: page.title ?? "", excerpt: pageText.slice(0, 600),
-            links: (page.links ?? []).slice(0, 8).map((l) => ({ text: l.text, href: l.href })),
-            steps, via: page.via, screenshot: page.screenshot,
-          } });
-          // Answer the actual ask from the page, not a raw JSON dump.
-          try {
-            answer = await fetchFreeAnswer([
-              { role: "system", content: "You are an agent that just browsed a web page for the user. Answer their request using ONLY the page content provided. Be direct and concise. Never say you cannot browse — you just did. Cite the page title/URL." },
-              { role: "user", content: `Request: ${rawAsk}\n\nPage: ${page.title ?? ""} (${page.url ?? browseUrl})\n\n${pageText}` },
-            ]);
-          } catch {
-            answer = `**${page.title || "Page"}** — ${page.url ?? browseUrl}\n\n${pageText.slice(0, 1500)}`;
-          }
-        } catch (error) {
-          send({ type: "browser", browser: { status: "failed", url: browseUrl, task: rawAsk, excerpt: (error as Error).message } });
-          answer = `I opened the browser but couldn't finish that: ${(error as Error).message}`;
-        }
-        send({ type: "delta", text: answer });
-        await store.append(persistedSessionId, { role: "assistant", content: answer }).catch(() => {});
-        send({ type: "done" });
-        controller.close();
-      },
-    });
-    return withQuota(new Response(stream, {
-      headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" },
-    }));
+  // Natural browser intent: "open/browse/read https://…" runs the
+  // built-in Playwright browser tool without /mcp syntax.
+  const browseMatch = lastUserMessage.content.trim().match(
+    /^(?:please\s+)?(?:open|browse|visit|read|fetch|go to)\s+(https?:\/\/\S+)\s*$/i,
+  );
+  if (browseMatch) {
+    let text: string;
+    try {
+      const outcome = await callMcpTool("playwright", "browser_navigate", { url: browseMatch[1] }, false, { ownerKey: session.ownerKey });
+      text = outcome.ok
+        ? `**Browser** result:\n\n\`\`\`json\n${JSON.stringify(outcome.result, null, 2).slice(0, 6000)}\n\`\`\``
+        : `**Browser** could not run: ${outcome.error}`;
+    } catch (error) {
+      text = `**Browser** could not run: ${(error as Error).message}`;
+    }
+    return withQuota(streamTextAnswer(
+      text, persistedSessionId, "MCP · playwright",
+      (message) => store.append(persistedSessionId, message),
+    ));
   }
 
   // MCP agent tools: /mcp <server> <tool> {json} [approve], or
@@ -487,6 +433,65 @@ export async function POST(request: NextRequest) {
     ));
   }
 
+
+  // TOOL-ROUTER-1 auto-agent execution before LLM: location/weather,
+  // open browser/search/Playwright (executes MCP browser), connector-needed,
+  // live feed. Never generic "I can't" when a tool/card can do it.
+  {
+    const t = lastUserMessage.content.trim();
+    const reply = (text: string, label = "Tool router") =>
+      withQuota(streamTextAnswer(text, persistedSessionId, label,
+        (message) => store.append(persistedSessionId, message)));
+    if (/\b(turn on|enable|use|share)?\s*(my\s+)?location\b|where am i|near me/i.test(t) && !/square locations/i.test(t)) {
+      return reply("📍 **Location card** — tap **Allow** when your browser asks and I'll use your location for this. I can't switch your phone GPS on silently; the browser asks you first. Denied? Tell me a city and I'll run it from there.");
+    }
+    if (/weather|forecast|temperature outside|rain today/i.test(t)) {
+      return reply("🌦️ **Weather card** — tap **Allow** for location and I'll pull your live weather, or tell me a city. (Weather engine: `/api/weather?lat=…&lon=…`, live.)");
+    }
+    const urlIn = t.match(/https?:\/\/\S+/i)?.[0];
+    const searchM = t.match(/^(?:please\s+)?(?:open your browser and\s+)?(?:search(?:\s+(?:google|the web|online))?(?:\s+for)?|google|look up)\s+(.+)$/i);
+    if (/^open( your| the)? browser\.?$/i.test(t) || /^browser\.?$/i.test(t) ||
+        /playwright|automation|automate|run a script|check (the )?sites/i.test(t) || searchM) {
+      const target = urlIn || (searchM
+        ? `https://www.google.com/search?q=${encodeURIComponent(searchM[1].trim())}`
+        : /playwright|automation/i.test(t) ? "https://example.com" : "https://www.google.com");
+      let text: string;
+      try {
+        const outcome = await callMcpTool("playwright", "browser_navigate", { url: target }, false, { ownerKey: session.ownerKey });
+        text = outcome.ok
+          ? `🌐 **Browser open** — I ran it: ${target}\n\n\`\`\`json\n${JSON.stringify(outcome.result, null, 2).slice(0, 4000)}\n\`\`\`\nTell me what to click/type next, or take the wheel.`
+          : `🌐 **Browser card ready** — opening ${target} for you. Worker said: ${outcome.error}. Tap the browser card / take the wheel and we set it up together — not a dead end.`;
+      } catch (error) {
+        text = `🌐 **Browser card ready** — opening ${target} for you. Worker: ${(error as Error).message}. Take the wheel and we set it up together.`;
+      }
+      return reply(text, "Browser · playwright");
+    }
+    const CONN: [RegExp, string, string][] = [
+      [/gmail|inbox|my email|newest emails/i, "gmail", "Gmail"],
+      [/calendar|my schedule|events today/i, "google-calendar", "Google Calendar"],
+      [/google drive|my drive|drive files/i, "google-drive", "Google Drive"],
+      [/notion/i, "notion", "Notion"],
+      [/github|my repos|pull requests/i, "github", "GitHub"],
+      [/slack/i, "slack", "Slack"],
+      [/stripe|my balance/i, "stripe", "Stripe"],
+      [/vercel|deployments/i, "vercel", "Vercel"],
+    ];
+    const conn = CONN.find(([re]) => re.test(t));
+    if (conn) {
+      return reply(`🔌 I can do that — connect **${conn[2]}** first, one tap: [Connect ${conn[2]}](/connectors?connect=${conn[1]}), then say it again and I'll run it.`);
+    }
+    if (/live tv|tv feed|feed stories|what'?s on (the )?(live )?tv|newest stories|streaming/i.test(t)) {
+      try {
+        const j = await (await fetch("https://anthonyasi.com/api/feed", { cache: "no-store" })).json();
+        const chans = (j.channels || []).map((c: { name: string }) => c.name).join(", ");
+        const cards = (j.cards || []).slice(0, 5).map((c: { title: string; source: string }) => `- ${c.title} (${c.source})`).join("\n");
+        return reply(`📺 **Live feed** — channels: ${chans}\n\n${cards}\n\nOpen the Feed tab to watch.`);
+      } catch {
+        return reply("📺 **Live feed card** — open the Feed tab; the rail is streaming there.");
+      }
+    }
+  }
+
   // Previous media prompt (for "another one" / "make it blue" follow-ups).
   const prevMediaPrompt = (() => {
     for (let i = messages.length - 2; i >= 0; i--) {
@@ -545,11 +550,11 @@ export async function POST(request: NextRequest) {
 
   if (!providerTarget && chatModel.provider === "free") {
     try {
-      const { answer, label } = await fetchFreeAnswer(messages);
+      const answer = await fetchFreeAnswer(messages);
       return withQuota(streamTextAnswer(
         answer,
         persistedSessionId,
-        label,
+        chatModel.label,
         (message) => store.append(persistedSessionId, message),
       ));
     } catch (error) {
@@ -570,11 +575,11 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const e = error as ModelUnavailableError;
     try {
-      const { answer, label } = await fetchFreeAnswer(messages);
+      const answer = await fetchFreeAnswer(messages);
       return withQuota(streamTextAnswer(
         answer,
         persistedSessionId,
-        label,
+        "Free public chat",
         (message) => store.append(persistedSessionId, message),
       ));
     } catch (error) {
@@ -625,11 +630,11 @@ export async function POST(request: NextRequest) {
     const upstreamStatus = upstream.status;
     const detail = upstream.ok ? "empty body" : await upstreamDetail(upstream);
     try {
-      const { answer, label } = await fetchFreeAnswer(messages);
+      const answer = await fetchFreeAnswer(messages);
       return withQuota(streamTextAnswer(
         answer,
         persistedSessionId,
-        label,
+        "Free public chat",
         (message) => store.append(persistedSessionId, message),
       ));
     } catch (error) {
