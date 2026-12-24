@@ -363,3 +363,24 @@ html[data-brand="freechat"] .fc-orb-core{color:#d9ff7a;border-color:rgba(191,255
 @keyframes fc-hyper-orbit{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-35%,55%) scale(1.18)}}
 @media (prefers-reduced-motion:reduce){.fc-hyper-core,.fc-hyper-ring,.fc-hyper-node{animation:none}.fc-orb-core{transition:none}}
 @media (max-width:640px){.fc-dock{top:auto;bottom:max(6.2rem,env(safe-area-inset-bottom));transform:none}.fc-orb-core{width:40px;height:40px}}
+
+
+/* BLUE-THEME-1: onyx black + ultra white, hint of Messenger blue (big three) */
+:root,.dark,html[data-brand="freechat"],html[data-brand="freechat"] .dark{
+  --background:#000;--foreground:#fff;--card:#0a0a0a;--card-foreground:#fff;
+  --popover:#0a0a0a;--popover-foreground:#fff;
+  --primary:#0084ff;--primary-foreground:#fff;
+  --secondary:#141414;--secondary-foreground:#fff;
+  --muted:#111;--muted-foreground:#a3a3a3;
+  --accent:#0a1f33;--accent-foreground:#fff;
+  --border:rgba(255,255,255,.14);--input:rgba(255,255,255,.18);--ring:#0084ff;
+  --sidebar:#000;--sidebar-foreground:#fff;--sidebar-primary:#0084ff;--sidebar-primary-foreground:#fff;
+  --sidebar-accent:#141414;--sidebar-accent-foreground:#fff;--sidebar-border:rgba(255,255,255,.12);--sidebar-ring:#0084ff;
+  --brand:#0084ff;--brand-soft:#2f9bff;--av-primary:#0084ff;--av-soft:#2f9bff;--av-glow-rgb:0,132,255;
+  --script-color:#2f9bff;--script-glow:rgba(0,132,255,.55);--script-glow-soft:rgba(0,132,255,.28);
+  --glass-from:rgba(16,16,16,.9);--glass-to:rgba(0,0,0,.95);--glass-border:rgba(0,132,255,.28);
+}
+html[data-brand="freechat"] body{background-color:#000;background-image:radial-gradient(58rem 38rem at 88% -8%,rgba(0,132,255,.16),transparent 68%),radial-gradient(44rem 34rem at -10% 96%,rgba(0,132,255,.10),transparent 70%),linear-gradient(145deg,#000,#0a0a0a 55%,#000)}
+html[data-brand="freechat"] .brand-btn{background:linear-gradient(135deg,#2f9bff,#0084ff 55%,#006fd6);color:#fff;border-color:rgba(47,155,255,.8);box-shadow:0 0 34px -6px rgba(0,132,255,.65)}
+a{color:#2f9bff}
+::selection{background:#0084ff;color:#fff}
