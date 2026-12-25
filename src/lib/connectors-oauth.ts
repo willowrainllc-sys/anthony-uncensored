@@ -14,7 +14,26 @@ import "server-only";
  *
  * Redirect URI to register in each provider app:
  *   https://<domain>/api/connectors/oauth/<connector-id>/callback
+ *
+ * MCP-FULLSCOPE-1 scope policy (Anthony, 2026-12-25): request the full
+ * official read+write scopes each provider publishes — not read-only —
+ * so an approved agent action is not blocked by a missing scope. A
+ * granted scope never bypasses approval: every write still goes through
+ * the approval gate (propose_* MCP tools / in-app approve, executed:false
+ * until the signed-in owner approves). Providers may require the scope
+ * to be enabled in their app console and/or app review/verification
+ * (e.g. Google restricted scopes, Meta advanced access) before consent
+ * succeeds; until then the connector honestly shows setup/review state
+ * instead of fake-connected. Providers with scopes: [] below (Notion,
+ * Box, Calendly, Zoom) grant by workspace/app configuration, not by a
+ * scope string — full access is whatever the owner grants there.
  */
+export const OAUTH_SCOPE_POLICY =
+  "Full official read+write scopes requested where the provider " +
+  "publishes them; workspace-grant providers (Notion/Box/Calendly/Zoom) " +
+  "use owner grant instead of scope strings. Provider app enablement/" +
+  "review may be required. Scopes never bypass the owner approval gate: " +
+  "writes stay executed:false until the signed-in owner approves in-app.";
 
 export interface OAuthProvider {
   /** env prefix, e.g. NOTION -> NOTION_OAUTH_CLIENT_ID */
@@ -71,19 +90,19 @@ const meta = (scopes: string[]): OAuthProvider => ({
 
 export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
   // Google workspace family — one Google OAuth app, per-connector scopes.
-  gmail: google(["https://www.googleapis.com/auth/gmail.readonly"]),
-  "google-calendar": google(["https://www.googleapis.com/auth/calendar.readonly"]),
-  "google-drive": google(["https://www.googleapis.com/auth/drive.readonly"]),
-  "google-docs": google(["https://www.googleapis.com/auth/documents.readonly", "https://www.googleapis.com/auth/drive.readonly"]), // drive.readonly powers google-docs.search
-  "google-sheets": google(["https://www.googleapis.com/auth/spreadsheets.readonly", "https://www.googleapis.com/auth/drive.readonly"]), // drive.readonly powers google-sheets.search
-  "google-contacts": google(["https://www.googleapis.com/auth/contacts.readonly"]),
-  "google-tasks": google(["https://www.googleapis.com/auth/tasks.readonly"]),
-  "google-slides": google(["https://www.googleapis.com/auth/presentations.readonly"]),
-  "google-forms": google(["https://www.googleapis.com/auth/forms.readonly"]),
+  gmail: google(["https://mail.google.com/"]), // full Gmail (read/compose/send/modify/delete); restricted scope, Google verification may be required
+  "google-calendar": google(["https://www.googleapis.com/auth/calendar"]), // full calendar read/write
+  "google-drive": google(["https://www.googleapis.com/auth/drive"]), // full Drive read/write
+  "google-docs": google(["https://www.googleapis.com/auth/documents", "https://www.googleapis.com/auth/drive"]), // full Docs + Drive (search/create/edit)
+  "google-sheets": google(["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]), // full Sheets + Drive
+  "google-contacts": google(["https://www.googleapis.com/auth/contacts"]), // full contacts read/write
+  "google-tasks": google(["https://www.googleapis.com/auth/tasks"]), // full tasks read/write
+  "google-slides": google(["https://www.googleapis.com/auth/presentations", "https://www.googleapis.com/auth/drive"]), // full Slides + Drive
+  "google-forms": google(["https://www.googleapis.com/auth/forms.body", "https://www.googleapis.com/auth/forms.responses.readonly"]), // create/edit forms + read responses
   // Microsoft family.
-  outlook: microsoft(["Mail.Read"]),
-  "outlook-calendar": microsoft(["Calendars.Read"]),
-  "outlook-contacts": microsoft(["Contacts.Read"]),
+  outlook: microsoft(["Mail.ReadWrite", "Mail.Send"]), // full mail read/write/send
+  "outlook-calendar": microsoft(["Calendars.ReadWrite"]),
+  "outlook-contacts": microsoft(["Contacts.ReadWrite"]),
   // Notion — hosted MCP + classic OAuth share the workspace-grant pattern.
   notion: {
     env: "NOTION",
@@ -100,7 +119,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     env: "GITHUB",
     authorizeUrl: "https://github.com/login/oauth/authorize",
     tokenUrl: "https://github.com/login/oauth/access_token",
-    scopes: ["read:user", "repo"],
+    scopes: ["read:user", "user:email", "repo", "workflow", "gist"], // repo=full private+public repo read/write
     userinfoUrl: "https://api.github.com/user",
     userinfoLabel: (d) => (typeof d.login === "string" ? d.login : undefined),
     mcpUrl: "https://api.githubcopilot.com/mcp/",
@@ -109,7 +128,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     env: "SLACK",
     authorizeUrl: "https://slack.com/oauth/v2/authorize",
     tokenUrl: "https://slack.com/api/oauth.v2.access",
-    scopes: ["channels:read", "groups:read", "chat:write", "chat:write.public"],
+    scopes: ["channels:read", "channels:history", "groups:read", "groups:history", "im:read", "im:history", "im:write", "users:read", "chat:write", "chat:write.public", "files:read", "files:write", "reactions:write", "pins:write"],
     userinfoLabel: (d) => {
       const team = d.team as { name?: string } | undefined;
       return team?.name;
@@ -120,7 +139,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     env: "DROPBOX",
     authorizeUrl: "https://www.dropbox.com/oauth2/authorize",
     tokenUrl: "https://api.dropboxapi.com/oauth2/token",
-    scopes: ["files.metadata.read"],
+    scopes: ["account_info.read", "files.metadata.read", "files.metadata.write", "files.content.read", "files.content.write", "sharing.read", "sharing.write"],
     authorizeParams: { token_access_type: "offline" },
     pkce: true,
     userinfoUrl: "https://api.dropboxapi.com/2/users/get_current_account",
@@ -148,7 +167,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     env: "FIGMA",
     authorizeUrl: "https://www.figma.com/oauth",
     tokenUrl: "https://api.figma.com/v1/oauth/token",
-    scopes: ["file_read"],
+    scopes: ["file_read", "file_write"],
     userinfoUrl: "https://api.figma.com/v1/me",
     userinfoLabel: (d) => (typeof d.email === "string" ? d.email : undefined),
   },
@@ -156,7 +175,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     env: "CANVA",
     authorizeUrl: "https://www.canva.com/api/oauth/authorize",
     tokenUrl: "https://api.canva.com/rest/v1/oauth/token",
-    scopes: ["design:content:read", "design:meta:read"],
+    scopes: ["design:content:read", "design:content:write", "design:meta:read", "asset:read", "asset:write", "profile:read"],
     tokenAuth: "basic",
     pkce: true,
   },
@@ -173,14 +192,14 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     env: "HUBSPOT",
     authorizeUrl: "https://app.hubspot.com/oauth/authorize",
     tokenUrl: "https://api.hubapi.com/oauth/v1/token",
-    scopes: ["crm.objects.contacts.read"],
+    scopes: ["crm.objects.contacts.read", "crm.objects.contacts.write", "crm.objects.companies.read", "crm.objects.companies.write", "crm.objects.deals.read", "crm.objects.deals.write", "crm.objects.tickets.read", "crm.objects.tickets.write"],
     mcpUrl: "https://mcp.hubspot.com",
   },
   atlassian: {
     env: "ATLASSIAN",
     authorizeUrl: "https://auth.atlassian.com/authorize",
     tokenUrl: "https://auth.atlassian.com/oauth/token",
-    scopes: ["read:jira-work", "read:confluence-content.all", "offline_access"],
+    scopes: ["read:jira-work", "write:jira-work", "read:jira-user", "read:confluence-content.all", "write:confluence-content", "offline_access"],
     authorizeParams: { audience: "api.atlassian.com", prompt: "consent" },
     mcpUrl: "https://mcp.atlassian.com/v1/sse",
     userinfoUrl: "https://api.atlassian.com/me",
@@ -207,7 +226,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     env: "TODOIST",
     authorizeUrl: "https://todoist.com/oauth/authorize",
     tokenUrl: "https://todoist.com/oauth/access_token",
-    scopes: ["data:read_write"],
+    scopes: ["data:read_write", "data:delete", "project:delete"],
   },
   calendly: {
     env: "CALENDLY",
@@ -222,7 +241,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     env: "TYPEFORM",
     authorizeUrl: "https://api.typeform.com/oauth/authorize",
     tokenUrl: "https://api.typeform.com/oauth/token",
-    scopes: ["forms:read", "responses:read"],
+    scopes: ["forms:read", "forms:write", "responses:read", "webhooks:read", "webhooks:write", "accounts:read", "images:read", "images:write", "themes:read", "themes:write", "workspaces:read", "workspaces:write"],
     userinfoUrl: "https://api.typeform.com/me",
     userinfoLabel: (d) => (typeof d.email === "string" ? d.email : undefined),
   },
@@ -230,25 +249,25 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     env: "GUMROAD",
     authorizeUrl: "https://gumroad.com/oauth/authorize",
     tokenUrl: "https://api.gumroad.com/oauth/token",
-    scopes: ["view_sales"],
+    scopes: ["view_sales", "edit_products", "edit_emails", "view_profile", "refund_sales", "mark_sales_as_shipped"],
   },
   shopify: {
     env: "SHOPIFY",
     // Per-store authorize host; {shop} filled from ?shop= at start time.
     authorizeUrl: "https://{shop}.myshopify.com/admin/oauth/authorize",
     tokenUrl: "https://{shop}.myshopify.com/admin/oauth/access_token",
-    scopes: ["read_products", "read_orders"],
+    scopes: ["read_products", "write_products", "read_orders", "write_orders", "read_customers", "write_customers", "read_inventory", "write_inventory", "read_content", "write_content", "read_themes", "write_themes"],
   },
   // Meta family.
-  facebook: meta(["public_profile", "email", "pages_show_list"]), // pages_show_list powers facebook.pages
-  "facebook-graph": meta(["public_profile", "email"]),
-  messenger: meta(["pages_messaging", "pages_show_list", "pages_read_engagement"]), // page list + conversation reads
+  facebook: meta(["public_profile", "email", "pages_show_list", "pages_read_engagement", "pages_manage_posts", "pages_manage_engagement", "pages_manage_metadata"]), // advanced access/review may be required
+  "facebook-graph": meta(["public_profile", "email", "pages_show_list", "pages_read_engagement", "pages_manage_posts"]),
+  messenger: meta(["pages_messaging", "pages_show_list", "pages_read_engagement", "pages_manage_metadata"]), // page list + conversations + send
   "meta-business-manager": meta(["business_management"]),
   instagram: {
     env: "INSTAGRAM",
     authorizeUrl: "https://www.instagram.com/oauth/authorize",
     tokenUrl: "https://api.instagram.com/oauth/access_token",
-    scopes: ["instagram_business_basic"], // media reads ride on basic
+    scopes: ["instagram_business_basic", "instagram_business_content_publish", "instagram_business_manage_messages", "instagram_business_manage_comments", "instagram_business_manage_insights"],
     userinfoUrl: "https://graph.instagram.com/me?fields=username",
     userinfoLabel: (d) => (typeof d.username === "string" ? d.username : undefined),
   },
@@ -256,16 +275,16 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     env: "THREADS",
     authorizeUrl: "https://threads.net/oauth/authorize",
     tokenUrl: "https://graph.threads.net/oauth/access_token",
-    scopes: ["threads_basic"], // post reads ride on basic
+    scopes: ["threads_basic", "threads_content_publish", "threads_manage_replies", "threads_read_replies", "threads_manage_insights"],
     userinfoUrl: "https://graph.threads.net/v1.0/me?fields=username",
     userinfoLabel: (d) => (typeof d.username === "string" ? d.username : undefined),
   },
-  "instagram-messages": meta(["instagram_manage_messages"]),
+  "instagram-messages": meta(["instagram_manage_messages", "instagram_basic", "pages_show_list"]),
   "threads-messages": {
     env: "THREADS",
     authorizeUrl: "https://threads.net/oauth/authorize",
     tokenUrl: "https://graph.threads.net/oauth/access_token",
-    scopes: ["threads_basic", "threads_manage_replies"],
+    scopes: ["threads_basic", "threads_content_publish", "threads_manage_replies", "threads_read_replies"],
   },
 };
 

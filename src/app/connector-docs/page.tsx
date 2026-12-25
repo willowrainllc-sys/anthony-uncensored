@@ -19,9 +19,10 @@ const origin = isFreechat
 export const metadata = {
   title: `${siteName} MCP Connector — Docs`,
   description:
-    `Public read-only MCP connector for ${siteName}. No auth, stateless ` +
-    "Streamable HTTP, tools for asking questions, model/app info, date " +
-    "math, Willow Rain quote scoping, image prompts and public URL summaries.",
+    `Full-scope MCP connector for ${siteName}: public read tools plus ` +
+    "approval-gated write proposals (task/message/share/browser/code/" +
+    "deploy/connector action). Writes never execute unauthenticated and " +
+    "never without signed-in owner approval in-app (executed:false).",
 };
 
 const TOOLS: { name: string; summary: string; args: string }[] = [
@@ -55,6 +56,30 @@ const TOOLS: { name: string; summary: string; args: string }[] = [
     name: "image_prompt_helper",
     summary: "Draft a structured image-generation prompt. Text only — it does not generate an image.",
     args: "idea, style?, aspect?",
+  },
+  {
+    name: "propose_task / propose_message / propose_share",
+    summary:
+      "WRITE (approval-gated): propose a task, a message draft, or a share. Unauthenticated calls return approval-required with executed:false and store nothing; a signed-in owner call creates a pending proposal to approve/deny in-app. Nothing is sent or shared by these tools.",
+    args: "title, summary?, tool fields (body/resourceRef/…), confirm:true (required body gate)",
+  },
+  {
+    name: "propose_browser_action / propose_code_change / propose_deploy",
+    summary:
+      "WRITE (approval-gated): propose a browser action, code change, or deployment. Same gate: no browser opened, no code pushed, nothing deployed by these tools; owner approval in-app first, executed:false until approved.",
+    args: "title, summary?, action/instructions/project…, confirm:true",
+  },
+  {
+    name: "propose_connector_action",
+    summary:
+      "WRITE (approval-gated): propose any connected API/connector action. Connected APIs request full official read+write OAuth scopes at connect time (provider app enablement/review may be required); a granted scope never bypasses owner approval. No connector is called by this tool.",
+    args: "title, connector, operation, details?, confirm:true",
+  },
+  {
+    name: "approval_status",
+    summary:
+      "Your own pending/approved/denied write proposals (signed-in owner only; unauthenticated callers get approval-required and no data).",
+    args: "none",
   },
   {
     name: "public_url_summary",
@@ -108,9 +133,28 @@ export default function ConnectorDocsPage() {
     <main style={page}>
       <h1>{siteName} MCP Connector</h1>
       <p>
-        A public, read-only <strong>Model Context Protocol</strong> connector
-        for {siteName}. Stateless Streamable HTTP (JSON-RPC 2.0 over POST),
-        no auth, no session, nothing is written or changed by any tool.
+        A full-scope <strong>Model Context Protocol</strong> connector for{" "}
+        {siteName}. Stateless Streamable HTTP (JSON-RPC 2.0 over POST).
+        Read tools are public with no auth. Write tools are{" "}
+        <strong>approval-gated proposals only</strong>: unauthenticated
+        calls return <span style={code}>approval-required</span> with{" "}
+        <span style={code}>executed:false</span> and store nothing; a
+        signed-in owner call creates a pending proposal that the owner
+        approves or denies in-app — approval is not an MCP tool, so callers
+        cannot self-approve. Body gates:{" "}
+        <span style={code}>confirm:true</span> is required and
+        secret-looking fields are rejected. While the Muse connector is
+        review-pending (submitted Dec 24, 2026, not approved/connected),
+        even an approved proposal is only recorded, not executed.
+      </p>
+      <p>
+        OAuth scopes: connected third-party APIs request the full official
+        read+write scopes each provider publishes at connect time (not
+        read-only), where applicable; workspace-grant providers (Notion,
+        Box, Calendly, Zoom) use the owner&apos;s workspace grant instead
+        of scope strings. Provider app enablement or review/verification
+        may still be required before consent succeeds. A granted scope
+        never bypasses the approval gate above.
       </p>
 
       <h2>Endpoint</h2>
@@ -134,8 +178,8 @@ export default function ConnectorDocsPage() {
         </li>
         <li>Methods: initialize, ping, tools/list, tools/call</li>
         <li>
-          Rate limits per IP: {askTool} and public_url_summary 10/min, other
-          tools 60/min
+          Rate limits per IP: {askTool} and public_url_summary 10/min,
+          write proposals 20/min, other tools 60/min
         </li>
       </ul>
 
@@ -154,7 +198,9 @@ export default function ConnectorDocsPage() {
       <pre style={pre}>{example}</pre>
       <p>
         In an MCP client, add a Streamable HTTP server with the endpoint URL
-        above — no API key or login needed.
+        above — no API key or login needed for read tools. Write proposals
+        additionally need a signed-in owner session plus in-app approval,
+        and return approval-required (executed:false) without them.
       </p>
 
       <h2>Pricing, honestly</h2>

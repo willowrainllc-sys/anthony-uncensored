@@ -85,11 +85,20 @@ export default function TermsPage() {
               Public connector (MCP) tools
             </h2>
             <p className="mt-2">
-              Our free public connector tools (MCP) are read-only, require no
-              account, and accept no payments. Rate limits apply and free
-              model providers may queue or be unavailable. Do not send
-              secrets, passwords, or payment details to any tool. Connector
-              data handling is described in our Privacy Policy; contact
+              Our free connector tools (MCP) include public read tools (no
+              account required) and approval-gated write proposals (task,
+              message, share, browser, code, deploy, connector action).
+              Write proposals never execute unauthenticated and never
+              execute without signed-in owner approval in-app; they return
+              executed:false until approved, and while Muse review is
+              pending an approved proposal is recorded only. The connector
+              accepts no payments. Connected third-party APIs request full
+              official read+write OAuth scopes at connect time where
+              applicable, subject to provider enablement/review; scopes
+              never bypass owner approval. Rate limits apply and free model
+              providers may queue or be unavailable. Do not send secrets,
+              passwords, or payment details to any tool. Connector data
+              handling is described in our Privacy Policy; contact
               willow.rain.llc@gmail.com with questions.
             </p>
           </section>

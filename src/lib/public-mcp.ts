@@ -1,16 +1,27 @@
 /**
- * Public, read-only MCP connector for Anthony Uncensored / FreeChat Uncensored.
+ * Full-scope MCP connector for Anthony Uncensored / FreeChat Uncensored.
  *
- * Self-contained on purpose: no imports from the app (branding is resolved
- * from the request host first, then NEXT_PUBLIC_SITE_NAME passed in by the
- * route), so this file can be dropped into either deployment unchanged.
- * The only imports are Node built-ins needed for the SSRF guard.
+ * Read tools (7) are public/no-auth. Write tools (propose_*) are
+ * approval-gated proposals, never direct execution:
+ *  - unauthenticated call  -> approval-required, executed:false, nothing stored
+ *  - signed-in owner call  -> pending proposal in the muse-network store,
+ *                             executed:false / shared:false until the owner
+ *                             approves in-app (approval itself is NOT an MCP
+ *                             tool, so a caller cannot self-approve)
+ *  - body gates: confirm:true required, secret-looking fields rejected
+ * While the Muse connector is review-pending, even an approved proposal
+ * is only recorded (executed:false) — see muse-network-protocol.ts.
  *
  * Transport: stateless Streamable HTTP, JSON-RPC 2.0 over POST.
- * No auth, no session, no writes. Every tool is read-only.
+ * Branding is resolved from the request host first, then
+ * NEXT_PUBLIC_SITE_NAME passed in by the route. The route also passes the
+ * signed-in ownerKey (if any) resolved from the app session; it is never
+ * echoed back to callers.
  */
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { findSecretField } from "./muse-network-protocol";
+import { createMuseProposal, listMuseProposals } from "./muse-network-store";
 
 export type Brand = "anthony" | "freechat";
 
@@ -35,6 +46,12 @@ export interface McpContext {
   envSiteName?: string | null;
   /** Client IP for rate limiting (best effort, from proxy headers). */
   ip?: string | null;
+  /**
+   * Signed-in owner key resolved by the route from the app session, or
+   * null/undefined when unauthenticated. Required to create a write
+   * proposal; never returned to the caller.
+   */
+  ownerKey?: string | null;
 }
 
 export interface McpResponse {
@@ -50,7 +67,9 @@ export const SUPPORTED_PROTOCOL_VERSIONS = [
   "2024-11-05",
 ] as const;
 export const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
-export const SERVER_VERSION = "1.0.0";
+export const SERVER_VERSION = "2.0.0";
+/** Full-scope marker: read tools + approval-gated write proposals. */
+export const MCP_FULL_SCOPE_MARKER = "MCP-FULLSCOPE-1";
 export const MAX_BODY_BYTES = 64 * 1024;
 export const SUPPORT_EMAIL = "willow.rain.llc@gmail.com";
 export const WILLOW_RAIN_URL = "https://www.willowraincompanycleaning.com";
@@ -140,6 +159,68 @@ function annotations(idempotent: boolean, openWorld: boolean): ToolAnnotations {
     openWorldHint: openWorld,
   };
 }
+
+/** Write-proposal tools: not read-only, never destructive, not idempotent. */
+function writeAnnotations(): ToolAnnotations {
+  return {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  };
+}
+
+const GATE =
+  "APPROVAL-GATED WRITE: this never executes directly. Unauthenticated " +
+  "calls return approval-required with executed:false and store nothing. " +
+  "A signed-in owner call creates a pending proposal (executed:false, " +
+  "shared:false) that the owner must approve in-app; approval is not an " +
+  "MCP tool, so callers cannot self-approve. Body gate: confirm:true is " +
+  "required and secret-looking fields are rejected. Do not send passwords, " +
+  "tokens, API keys, cookies or payment details.";
+
+const confirmProp = {
+  type: "boolean",
+  description:
+    "Body gate: must be true to acknowledge this is an approval-gated " +
+    "proposal that will not execute until the signed-in owner approves in-app.",
+} as const;
+
+function proposalTool(
+  name: string,
+  title: string,
+  what: string,
+  extraProps: Record<string, unknown>,
+  required: string[],
+): ToolDefinition {
+  return {
+    name,
+    title,
+    description: `${what} ${GATE}`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", minLength: 1, maxLength: 160, description: "Short proposal title." },
+        summary: { type: "string", maxLength: 1000, description: "What should happen, in plain language." },
+        ...extraProps,
+        confirm: confirmProp,
+      },
+      required: [...required, "confirm"],
+      additionalProperties: false,
+    },
+    annotations: writeAnnotations(),
+  };
+}
+
+export const WRITE_TOOL_NAMES = [
+  "propose_task",
+  "propose_message",
+  "propose_share",
+  "propose_browser_action",
+  "propose_code_change",
+  "propose_deploy",
+  "propose_connector_action",
+] as const;
 
 export function toolDefinitions(info: BrandInfo): ToolDefinition[] {
   return [
@@ -316,20 +397,111 @@ export function toolDefinitions(info: BrandInfo): ToolDefinition[] {
       },
       annotations: annotations(false, true),
     },
+    proposalTool(
+      "propose_task",
+      "Propose a task (approval-gated)",
+      "Propose a general agent task for the signed-in owner to approve.",
+      { details: { type: "string", maxLength: 2000, description: "Task details / acceptance criteria." } },
+      ["title"],
+    ),
+    proposalTool(
+      "propose_message",
+      "Propose a message (approval-gated)",
+      "Propose sending a message/email/post. The draft is recorded for owner approval; nothing is sent by this tool.",
+      {
+        channel: { type: "string", maxLength: 120, description: "Channel, e.g. email, sms, messenger, slack, facebook." },
+        recipient: { type: "string", maxLength: 300, description: "Who it would go to (name/handle/address the owner already knows)." },
+        body: { type: "string", maxLength: 4000, description: "Exact draft message body for owner review." },
+      },
+      ["title", "body"],
+    ),
+    proposalTool(
+      "propose_share",
+      "Propose a share (approval-gated)",
+      "Propose sharing a resource (file, space, goal, link) with a person/group. Nothing is shared by this tool.",
+      {
+        resourceType: { type: "string", maxLength: 60, description: "e.g. file, space, goal, link, feed, idea." },
+        resourceRef: { type: "string", maxLength: 300, description: "Resource id or public URL. Must not carry a token/key/secret in the URL." },
+        recipient: { type: "string", maxLength: 300, description: "Who it would be shared with." },
+      },
+      ["title", "resourceRef"],
+    ),
+    proposalTool(
+      "propose_browser_action",
+      "Propose a browser action (approval-gated)",
+      "Propose a live-browser action (visit, click, form, checkout step) for owner approval. No browser is opened by this tool.",
+      {
+        url: { type: "string", maxLength: 2048, description: "Target public URL (no credentials/token in URL)." },
+        action: { type: "string", maxLength: 1000, description: "Exact browser steps proposed." },
+      },
+      ["title", "action"],
+    ),
+    proposalTool(
+      "propose_code_change",
+      "Propose a code change (approval-gated)",
+      "Propose a code/repository change for owner approval. No code is written, committed or pushed by this tool.",
+      {
+        repo: { type: "string", maxLength: 200, description: "Repository, e.g. owner/name." },
+        path: { type: "string", maxLength: 500, description: "File/path the change would touch." },
+        instructions: { type: "string", maxLength: 4000, description: "Exact change instructions / diff summary." },
+      },
+      ["title", "instructions"],
+    ),
+    proposalTool(
+      "propose_deploy",
+      "Propose a deploy (approval-gated)",
+      "Propose a deployment/release for owner approval. Nothing is deployed by this tool.",
+      {
+        project: { type: "string", maxLength: 200, description: "Project/app to deploy." },
+        environment: { type: "string", enum: ["preview", "production"], description: "Target environment." },
+        ref: { type: "string", maxLength: 200, description: "Branch/commit/tag proposed for deploy." },
+      },
+      ["title", "project"],
+    ),
+    proposalTool(
+      "propose_connector_action",
+      "Propose a connector/API action (approval-gated)",
+      "Propose any connected API/connector action (read or write, full official OAuth scopes are requested at connect time — see connector docs) for owner approval. No connector is called by this tool.",
+      {
+        connector: { type: "string", maxLength: 120, description: "Connector/API name, e.g. gmail, github, vercel, stripe, slack." },
+        operation: { type: "string", maxLength: 200, description: "Operation proposed, e.g. send_email, create_issue, create_deployment." },
+        details: { type: "string", maxLength: 2000, description: "Exact parameters/scope of the proposed action (no secrets)." },
+      },
+      ["title", "connector", "operation"],
+    ),
+    {
+      name: "approval_status",
+      title: "Approval status",
+      description:
+        "List the signed-in owner's pending/approved/denied write proposals " +
+        "created through this connector. Unauthenticated calls return " +
+        "approval-required/sign-in guidance and no proposal data. " +
+        "executed:false while Muse review is pending, even after approval.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      annotations: annotations(false, false),
+    },
   ];
 }
 
 function instructions(info: BrandInfo): string {
   return (
-    `${info.name} public connector. Read-only, no auth, no session. ` +
+    `${info.name} full-scope connector. Read tools are public/no-auth. ` +
+    "Write tools (propose_task, propose_message, propose_share, " +
+    "propose_browser_action, propose_code_change, propose_deploy, " +
+    "propose_connector_action) are approval-gated proposals only: " +
+    "unauthenticated calls return approval-required with executed:false " +
+    "and store nothing; signed-in owner calls create a pending proposal " +
+    "the owner approves in-app (approval is not an MCP tool). " +
     `Use ${info.askTool} to ask the assistant a question (free/keyless ` +
     "providers, answering model disclosed, normal safety limits apply), " +
     "list_models and app_info for live site/pricing info, date_calculate " +
     "for exact UTC date math, willow_quote_scope to scope a Willow Rain " +
     "Company job (no prices are quoted here), image_prompt_helper to draft " +
     "an image prompt (text only, it does not generate images), and " +
-    "public_url_summary to read a public web page. Rate limits per IP: " +
-    "ask and URL tools 10/minute, other tools 60/minute."
+    "public_url_summary to read a public web page, and approval_status " +
+    "to list your own proposals when signed in. Rate limits per IP: " +
+    "ask and URL tools 10/minute, write proposals 20/minute, other " +
+    "tools 60/minute. Never send secrets to any tool."
   );
 }
 
@@ -340,8 +512,13 @@ export function docsInfo(ctx: McpContext = {}): Record<string, unknown> {
   return {
     name: `${info.name} MCP Connector`,
     description:
-      `Public read-only MCP connector for ${info.name}. Stateless ` +
-      "Streamable HTTP (JSON-RPC 2.0 over POST), no auth, no session.",
+      `Full-scope MCP connector for ${info.name}: public read tools plus ` +
+      "approval-gated write proposals (task/message/share/browser/code/" +
+      "deploy/connector action). Stateless Streamable HTTP (JSON-RPC 2.0 " +
+      "over POST). Writes never execute unauthenticated and never execute " +
+      "without signed-in owner approval in-app (executed:false until " +
+      "approved; while Muse review is pending, approval only records " +
+      "the decision).",
     brand: info.brand,
     version: SERVER_VERSION,
     transport: "streamable-http",
@@ -353,7 +530,23 @@ export function docsInfo(ctx: McpContext = {}): Record<string, unknown> {
     wellKnown: `${origin}/.well-known/mcp.json`,
     website: origin,
     support: SUPPORT_EMAIL,
-    authentication: "none",
+    authentication:
+      "none for read tools; signed-in owner session required to create a " +
+      "write proposal; in-app owner approval required before any execution",
+    marker: MCP_FULL_SCOPE_MARKER,
+    writeGating: {
+      unauthenticated: "approval-required, executed:false, nothing stored",
+      signedIn: "creates pending proposal, executed:false/shared:false",
+      approval: "owner approves/denies in-app; approval is not an MCP tool (no self-approval)",
+      bodyGates: "confirm:true required; secret-looking fields and token-bearing URLs rejected",
+      reviewState:
+        "Muse connector submitted 2026-12-24, review pending, not approved/connected; approved proposals are recorded only until a grant is seated",
+    },
+    oauthScopes:
+      "Connected third-party APIs request full official read+write scopes " +
+      "at connect time where the provider publishes them (see " +
+      "/connector-docs). Provider app enablement/review may still be " +
+      "required; a granted scope never bypasses the approval gate above.",
     tools: toolDefinitions(info).map((t) => ({
       name: t.name,
       title: t.title,
@@ -364,6 +557,7 @@ export function docsInfo(ctx: McpContext = {}): Record<string, unknown> {
     rateLimits: {
       [info.askTool]: "10/minute per IP",
       public_url_summary: "10/minute per IP",
+      writeProposals: "20/minute per IP",
       otherTools: "60/minute per IP",
     },
     usage: {
@@ -393,7 +587,7 @@ export function wellKnownMcp(ctx: McpContext = {}): Record<string, unknown> {
   const origin = advertisedOrigin(ctx, info);
   return {
     name: `${info.name} MCP Connector`,
-    description: `Public read-only MCP connector for ${info.name}. No auth required.`,
+    description: `Full-scope MCP connector for ${info.name}. Read tools need no auth; write proposals are approval-gated and never execute unauthenticated (executed:false until signed-in owner approval).`,
     version: SERVER_VERSION,
     transport: "streamable-http",
     protocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
@@ -402,7 +596,8 @@ export function wellKnownMcp(ctx: McpContext = {}): Record<string, unknown> {
     docs: `${origin}/connector-docs`,
     openapi: `${origin}/openapi.json`,
     website: origin,
-    authentication: "none",
+    authentication:
+      "none for read tools; signed-in owner + in-app approval for writes",
     tools: toolDefinitions(info).map((t) => t.name),
   };
 }
@@ -569,7 +764,7 @@ function errorResult(message: string): ToolResult {
 /* Rate limiting (in-memory, per instance — best effort on serverless) */
 /* ------------------------------------------------------------------ */
 
-const RATE_LIMITS = { ask: 10, url: 10, other: 60 } as const;
+const RATE_LIMITS = { ask: 10, url: 10, write: 20, other: 60 } as const;
 type RateBucket = keyof typeof RATE_LIMITS;
 const rateWindows = new Map<string, number[]>();
 
@@ -781,7 +976,7 @@ function appInfoTool(
       free: "10 chats + 5 images per day in the web app, no card upfront.",
       pro: "Pro is $15/month for unlimited chats and images, subscribed via the website.",
       connector:
-        "This MCP connector itself is free, requires no auth, and is read-only.",
+        "This MCP connector itself is free. Read tools require no auth; write tools are approval-gated proposals that never execute unauthenticated (executed:false until signed-in owner approval in-app).",
     },
     support: SUPPORT_EMAIL,
     connector: {
@@ -796,7 +991,7 @@ function appInfoTool(
     `${info.name} — ${origin}`,
     "Free tier: 10 chats + 5 images/day in the web app, no card upfront.",
     "Pro: $15/month unlimited, subscribed via the website.",
-    "This connector: free, no auth, read-only.",
+    "This connector: free; read tools no-auth, write proposals approval-gated (executed:false until owner approval).",
     `Privacy: ${origin}/privacy`,
     `Terms: ${origin}/terms`,
     `Support: ${SUPPORT_EMAIL}`,
@@ -1445,6 +1640,156 @@ async function publicUrlSummaryTool(
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Write proposals — approval-gated, never direct execution            */
+/* ------------------------------------------------------------------ */
+
+const WRITE_KIND: Record<string, { category: string; kind: "task" | "share"; fields: readonly string[] }> = {
+  propose_task: { category: "task", kind: "task", fields: ["title", "summary", "details", "confirm"] },
+  propose_message: { category: "message", kind: "task", fields: ["title", "summary", "channel", "recipient", "body", "confirm"] },
+  propose_share: { category: "share", kind: "share", fields: ["title", "summary", "resourceType", "resourceRef", "recipient", "confirm"] },
+  propose_browser_action: { category: "browser", kind: "task", fields: ["title", "summary", "url", "action", "confirm"] },
+  propose_code_change: { category: "code", kind: "task", fields: ["title", "summary", "repo", "path", "instructions", "confirm"] },
+  propose_deploy: { category: "deploy", kind: "task", fields: ["title", "summary", "project", "environment", "ref", "confirm"] },
+  propose_connector_action: { category: "connector_action", kind: "task", fields: ["title", "summary", "connector", "operation", "details", "confirm"] },
+};
+
+function approvalRequired(
+  tool: string,
+  category: string,
+  info: BrandInfo,
+  reason: string,
+): ToolResult {
+  const structured: Record<string, unknown> = {
+    ok: false,
+    marker: MCP_FULL_SCOPE_MARKER,
+    tool,
+    category,
+    status: "approval-required",
+    executed: false,
+    shared: false,
+    authenticated: false,
+    proposal: null,
+    reason,
+    requires:
+      "Sign in to the web app as the owner, retry the proposal while " +
+      "signed in to create a pending proposal, then approve it in-app. " +
+      "Nothing executes and nothing is shared before that approval.",
+    signInUrl: info.origin,
+    approvalUrl: `${info.origin}/connectors`,
+  };
+  return textResult(
+    `APPROVAL REQUIRED — ${tool} was NOT executed (executed:false). ${reason} ` +
+      `Sign in at ${info.origin}, retry while signed in to create a pending ` +
+      "proposal, then approve it in-app. Approval is not an MCP tool.",
+    structured,
+  );
+}
+
+function writeProposalTool(
+  name: string,
+  args: Record<string, unknown>,
+  ctx: McpContext,
+  info: BrandInfo,
+): ToolResult {
+  const spec = WRITE_KIND[name];
+  if (!spec) throw new InvalidParams(`Unknown tool: ${name}.`);
+  rejectUnknownKeys(args, spec.fields);
+  const secretField = findSecretField(args);
+  if (secretField) {
+    throw new InvalidParams(
+      `Field "${secretField}" looks like a secret. Secrets never cross this connector — remove it and retry.`,
+    );
+  }
+  for (const key of ["resourceRef", "url"] as const) {
+    const v = args[key];
+    if (typeof v === "string" && /[?&](token|key|secret|password)=/i.test(v)) {
+      throw new InvalidParams(`${key} must not carry a token/key/secret in its URL.`);
+    }
+  }
+  const title = reqString(args, "title", 160);
+  // Body gate 1: explicit confirmation.
+  if (args["confirm"] !== true) {
+    return approvalRequired(
+      name, spec.category, info,
+      "Body gate: confirm:true is required to acknowledge this is an approval-gated proposal.",
+    );
+  }
+  // Body gate 2: signed-in owner. Unauthenticated writes never execute
+  // and are never stored.
+  if (!ctx.ownerKey) {
+    return approvalRequired(
+      name, spec.category, info,
+      "Unauthenticated write proposals are not executed and not stored.",
+    );
+  }
+  const summaryParts = [
+    optString(args, "summary", 1000),
+    ...spec.fields
+      .filter((f) => !["title", "summary", "confirm", "resourceType", "resourceRef"].includes(f))
+      .map((f) => {
+        const v = optString(args, f, 4000);
+        return v ? `${f}: ${v}` : undefined;
+      }),
+  ].filter(Boolean) as string[];
+  const proposal = createMuseProposal(ctx.ownerKey, ctx.host, spec.kind, {
+    title,
+    summary: summaryParts.join("\n").slice(0, 1000) || null,
+    resourceType: spec.kind === "share" ? (optString(args, "resourceType", 60) ?? "share") : spec.category,
+    resourceRef: spec.kind === "share" ? (optString(args, "resourceRef", 300) ?? null) : null,
+  });
+  const structured: Record<string, unknown> = {
+    ok: true,
+    marker: MCP_FULL_SCOPE_MARKER,
+    tool: name,
+    category: spec.category,
+    status: "pending",
+    executed: false,
+    shared: false,
+    authenticated: true,
+    proposal,
+    next: "Owner approves or denies in-app (Connectors -> Muse Network). Even after approval, executed stays false while Muse review is pending and no grant is seated.",
+  };
+  return textResult(
+    `Pending proposal created (${spec.category}): "${title}" — NOT executed ` +
+      `(executed:false, shared:false). Approve or deny it in-app at ${info.origin}/connectors.`,
+    structured,
+  );
+}
+
+function approvalStatusTool(
+  args: Record<string, unknown>,
+  ctx: McpContext,
+  info: BrandInfo,
+): ToolResult {
+  rejectUnknownKeys(args, []);
+  if (!ctx.ownerKey) {
+    return approvalRequired(
+      "approval_status", "approval_status", info,
+      "Proposal status is owner-only; unauthenticated callers get no proposal data.",
+    );
+  }
+  const proposals = [
+    ...listMuseProposals(ctx.ownerKey, "task"),
+    ...listMuseProposals(ctx.ownerKey, "share"),
+  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return textResult(
+    proposals.length
+      ? proposals.map((pr) => `${pr.status} [${pr.kind}] ${pr.title} (executed:${pr.executed}, shared:${pr.shared})`).join("\n")
+      : "No write proposals yet. Propose one with a propose_* tool while signed in; it stays executed:false until you approve in-app.",
+    {
+      ok: true,
+      marker: MCP_FULL_SCOPE_MARKER,
+      status: "ok",
+      executed: false,
+      shared: false,
+      authenticated: true,
+      proposals,
+    },
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* JSON-RPC dispatch                                                   */
 /* ------------------------------------------------------------------ */
@@ -1498,6 +1843,16 @@ async function callTool(
       return imagePromptTool(args, info);
     case "public_url_summary":
       return publicUrlSummaryTool(args);
+    case "propose_task":
+    case "propose_message":
+    case "propose_share":
+    case "propose_browser_action":
+    case "propose_code_change":
+    case "propose_deploy":
+    case "propose_connector_action":
+      return writeProposalTool(name, args, ctx, info);
+    case "approval_status":
+      return approvalStatusTool(args, ctx, info);
     default:
       throw new InvalidParams(
         `Unknown tool: ${name}. Available tools: ${toolDefinitions(info)
@@ -1510,6 +1865,7 @@ async function callTool(
 function rateBucketFor(toolName: string): RateBucket {
   if (toolName === "ask_anthony" || toolName === "ask_freechat") return "ask";
   if (toolName === "public_url_summary") return "url";
+  if ((WRITE_TOOL_NAMES as readonly string[]).includes(toolName)) return "write";
   return "other";
 }
 

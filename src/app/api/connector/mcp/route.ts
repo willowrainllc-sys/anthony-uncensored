@@ -6,21 +6,33 @@ import {
   parseErrorResponse,
   type McpContext,
 } from "../../../../lib/public-mcp";
+import { resolveSession } from "../../../../lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-function contextFrom(request: Request): McpContext {
+async function contextFrom(request: Request): Promise<McpContext> {
   const forwardedFor = request.headers.get("x-forwarded-for");
   const ip =
     forwardedFor?.split(",")[0]?.trim() ||
     request.headers.get("x-real-ip")?.trim() ||
     "unknown";
+  // Signed-in owner (if any) gates write proposals. Best-effort: a
+  // session lookup failure must never break public read tools — it just
+  // means writes return approval-required. ownerKey is never echoed.
+  let ownerKey: string | null = null;
+  try {
+    const session = await resolveSession(request.headers);
+    ownerKey = session?.ownerKey ?? null;
+  } catch {
+    ownerKey = null;
+  }
   return {
     host: request.headers.get("host"),
     envSiteName: process.env.NEXT_PUBLIC_SITE_NAME ?? null,
     ip,
+    ownerKey,
   };
 }
 
@@ -44,8 +56,8 @@ function jsonResponse(
 }
 
 /** GET returns connector docs/info JSON (endpoint, tools, links). */
-export function GET(request: Request): Response {
-  return jsonResponse(docsInfo(contextFrom(request)), 200);
+export async function GET(request: Request): Promise<Response> {
+  return jsonResponse(docsInfo(await contextFrom(request)), 200);
 }
 
 export function OPTIONS(): Response {
@@ -53,7 +65,7 @@ export function OPTIONS(): Response {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const ctx = contextFrom(request);
+  const ctx = await contextFrom(request);
 
   const declaredLength = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
