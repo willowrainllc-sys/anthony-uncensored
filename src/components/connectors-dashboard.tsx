@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { MuseNetworkCard } from "@/components/muse-network-card";
+import { VisionBridgeCard } from "./vision-bridge-card"; // BRIDGE-1
 
 interface ConnectorToolStatus {
   id: string;
@@ -531,6 +532,8 @@ export function ConnectorsDashboard() {
       ) : null}
 
       <MuseNetworkCard />
+
+      <VisionBridgeCard />
 
       {/* Search */}
       <label className="mt-4 flex items-center gap-2 rounded-2xl border border-border bg-card px-3.5 py-3 transition-colors focus-within:border-brand/60">

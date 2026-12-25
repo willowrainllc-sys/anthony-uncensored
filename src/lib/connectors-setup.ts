@@ -60,6 +60,9 @@ export const PRIORITY_CONNECTOR_IDS = [
  * The dashboard shows the reason; the API refuses to save a key.
  */
 export const BLOCKED_CONNECTORS: Record<string, string> = {
+  // BRIDGE-1: generic paste flow blocked on purpose - token is env-only; use the Vision card.
+  "vision-visio":
+    "Env-only bridge: seat BRIDGE_TOKEN + VISION_BRIDGE_URL in Vercel Production (same BRIDGE_TOKEN on the Vision host), then use the Vision (Visio) card on this page. The token is never pasted into the UI; status stays honest not-seated until both env vars seat and Vision answers.",
   lovable:
     "Blocked: Lovable has no documented public personal-token REST API for listing/reading projects, so there is no real token to paste and no tool to run. Needs an official Lovable OAuth/API grant before Connect can light up.",
   replit:
