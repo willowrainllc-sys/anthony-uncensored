@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { MuseNetworkCard } from "@/components/muse-network-card";
 
 interface ConnectorToolStatus {
   id: string;
@@ -528,6 +529,8 @@ export function ConnectorsDashboard() {
           ) : null}
         </div>
       ) : null}
+
+      <MuseNetworkCard />
 
       {/* Search */}
       <label className="mt-4 flex items-center gap-2 rounded-2xl border border-border bg-card px-3.5 py-3 transition-colors focus-within:border-brand/60">
