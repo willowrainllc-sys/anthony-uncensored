@@ -26,7 +26,7 @@ export default function VerifyPage() {
       {state.verified ? (
         <p className="mt-6 rounded-lg border border-border p-4 text-sm">Verified ✓ — <Link href="/" className="underline">go to chat</Link></p>
       ) : state.configured === false ? (
-        <p className="mt-6 rounded-lg border border-border p-4 text-sm">Age verification setup needed: Persona keys are not configured on this deployment yet. Add PERSONA_API_KEY and PERSONA_TEMPLATE_ID in deployment env / Connectors. No one is marked verified until Persona approves.</p>
+        <p className="mt-6 rounded-lg border border-border p-4 text-sm">Age verification is not available on this deployment yet. No one is marked verified until Persona approves an inquiry.</p>
       ) : (
         <button onClick={start} className="brand-btn mt-6 min-h-11 rounded-lg px-4 font-semibold">Start Persona verification</button>
       )}

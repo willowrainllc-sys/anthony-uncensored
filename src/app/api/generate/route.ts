@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { chatMessages } from "@/lib/chat-schema";
 import { generateImage, generateVideo } from "@/lib/media";
 import { quotaCookieValue, readQuota } from "@/lib/free-quota";
+import { personaConfigured, ageVerified } from "@/lib/persona";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +18,9 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "Sign in to generate images." }, { status: 401 });
   }
 
+  if (personaConfigured() && !(await ageVerified(session.user.email || undefined))) {
+    return Response.json({ error: "Age verification required (18+).", code: "AGE_VERIFY_REQUIRED", verifyUrl: "/verify" }, { status: 403 });
+  }
   const access = await getBillingStatus(session);
   const quota = readQuota(request.headers.get("cookie"), session.ownerKey, request.headers.get("x-timezone"));
   const subscribed = access.reason === "subscribed" || access.reason === "admin"; // admin = unlimited

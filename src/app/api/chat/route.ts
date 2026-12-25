@@ -239,7 +239,7 @@ function streamTextAnswer(
 
 export async function POST(request: NextRequest) {
   const session = await resolveSession(request.headers);
-  if (session && personaConfigured() && !(await ageVerified())) {
+  if (session && personaConfigured() && !(await ageVerified(session.user.email || undefined))) {
     return Response.json({ error: "Age verification required (18+).", code: "AGE_VERIFY_REQUIRED", verifyUrl: "/verify" }, { status: 403 });
   }
   if (!session) {
