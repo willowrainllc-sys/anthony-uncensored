@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-const UPDATED = "December 23, 2026";
+const UPDATED = "December 25, 2026";
 
 export default function PrivacyPage() {
   return (
@@ -90,10 +90,20 @@ export default function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-base font-semibold text-foreground">Cookies</h2>
+            <h2 className="text-base font-semibold text-foreground">Cookies and advertising</h2>
             <p className="mt-2">
               We use a small number of essential, HTTP-only cookies to keep you
-              signed in. We do not use advertising or cross-site tracking cookies.
+              signed in. This site also uses Google AdSense to show ads.
+              Third-party vendors, including Google, use cookies to serve ads
+              based on your prior visits to this and other websites.
+              Google&apos;s use of advertising cookies enables it and its
+              partners to serve ads based on your visit to this site and/or
+              other sites on the Internet. You may opt out of personalized
+              advertising by visiting Google Ads Settings
+              (adssettings.google.com), and you can opt out of some
+              third-party vendors&apos; use of cookies for personalized
+              advertising at aboutads.info/choices. We do not sell your
+              personal information, and your chats are not used to target ads.
             </p>
           </section>
 
