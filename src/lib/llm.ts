@@ -1,5 +1,5 @@
 import "server-only";
-import { OWN_HOST_ID, type ModelOption } from "./model-catalog";
+import { MY_1214_ID, OWN_HOST_ID, type ModelOption } from "./model-catalog";
 import { envValue } from "./env";
 
 /**
@@ -72,6 +72,54 @@ export function ownHostModel(): string {
   );
 }
 
+/** Anthony's own 1214 Uncensored endpoint. Auto/default #1 when seated. */
+export const MY_1214_ENGINE = "my-1214";
+export const MY_1214_DEFAULT_MODEL = "deepseek-v4.1-flash-1214-uncensored";
+export const MY_UNCENSORED_NOT_ANSWERING = "MY UNCENSORED MODEL NOT ANSWERING";
+
+export function my1214BaseUrlRaw(): string {
+  return envValue("MY_1214_BASE_URL") || "";
+}
+export function my1214Model(): string {
+  return envValue("MY_1214_MODEL") || MY_1214_DEFAULT_MODEL;
+}
+export function my1214Seated(): boolean {
+  return Boolean(my1214BaseUrlRaw());
+}
+export function my1214Status() {
+  const seated = my1214Seated();
+  return {
+    seated,
+    needsHost: !seated,
+    engine: MY_1214_ENGINE,
+    model: my1214Model(),
+    envNames: ["MY_1214_BASE_URL", "MY_1214_MODEL", "MY_1214_TOKEN"],
+  };
+}
+
+/** Auto/default disclosure: my models only, in order, no fallback. */
+export function autoModelStatus() {
+  const my = my1214Status();
+  const own = ownHostStatus();
+  const active = my.seated
+    ? { engine: my.engine, servedModel: my.model, modelId: MY_1214_ID }
+    : own.seated
+      ? { engine: own.engine, servedModel: own.model, modelId: OWN_HOST_ID }
+      : null;
+  return {
+    order: [MY_1214_ID, OWN_HOST_ID],
+    engine: active?.engine ?? null,
+    servedModel: active?.servedModel ?? null,
+    modelId: active?.modelId ?? null,
+    status: active ? "seated" : "not-seated",
+    message: active
+      ? `Auto/default: ${active.engine} · ${active.servedModel} (seated; answering is proven only by a chat receipt). No commercial/free fallback.`
+      : `${MY_UNCENSORED_NOT_ANSWERING} — seat MY_1214_BASE_URL/MY_1214_MODEL/MY_1214_TOKEN, or OWN_OLLAMA_*/OLLAMA_* for the gen-x 9B. No commercial/free fallback.`,
+    my1214: my,
+    ownHost: own,
+  };
+}
+
 export function ownHostSeated(): boolean {
   return Boolean(ownHostBaseUrlRaw());
 }
@@ -87,9 +135,11 @@ export function ownHostStatus() {
       "OWN_OLLAMA_BASE_URL",
       "OWN_OLLAMA_MODEL",
       "OWN_GATEWAY_TOKEN",
+      "OWN_OLLAMA_TOKEN",
       "OLLAMA_URL",
       "OLLAMA_MODEL",
       "OLLAMA_API_KEY",
+      "OLLAMA_TOKEN",
     ],
   };
 }
@@ -185,6 +235,25 @@ export function resolveChatTarget(model: ModelOption): ChatTarget {
     );
   }
 
+  if (model.id === MY_1214_ID) {
+    const endpoint = my1214BaseUrlRaw();
+    if (!endpoint) {
+      throw new ModelUnavailableError(
+        `${MY_UNCENSORED_NOT_ANSWERING} — My 1214 Uncensored needs MY_1214_BASE_URL + MY_1214_MODEL + MY_1214_TOKEN seated. No commercial/free fallback.`,
+        "MY_UNCENSORED_NOT_ANSWERING",
+      );
+    }
+    const servedModel = my1214Model();
+    return {
+      baseUrl: ollamaBaseUrl(endpoint),
+      apiKey: envValue("MY_1214_TOKEN") || "my-1214",
+      model: servedModel,
+      engine: MY_1214_ENGINE,
+      label: `My 1214 Uncensored · ${servedModel}`,
+      timeoutMs: 110_000,
+    };
+  }
+
   if (model.provider === "local") {
     const endpoint = ownHostBaseUrlRaw();
     if (!endpoint) {
@@ -201,7 +270,11 @@ export function resolveChatTarget(model: ModelOption): ChatTarget {
     return {
       baseUrl: ollamaBaseUrl(endpoint),
       apiKey:
-        envValue("OLLAMA_API_KEY") || envValue("OWN_GATEWAY_TOKEN") || "ollama",
+        envValue("OLLAMA_API_KEY") ||
+        envValue("OLLAMA_TOKEN") ||
+        envValue("OWN_GATEWAY_TOKEN") ||
+        envValue("OWN_OLLAMA_TOKEN") ||
+        "ollama",
       model: servedModel,
       engine: OWN_HOST_ENGINE,
       label: `Own host · ${servedModel}`,

@@ -19,6 +19,8 @@ import { generateImage, generateVideo, getHfToken } from "@/lib/media";
 import { persistMedia } from "@/lib/storage";
 import {
   AUTO_ID,
+  MY_1214_ID,
+  OWN_HOST_ID,
   type ModelOption,
 } from "@/lib/model-catalog";
 import {
@@ -28,6 +30,8 @@ import {
 } from "@/lib/model-router";
 import {
   resolveChatTarget,
+  autoModelStatus,
+  MY_UNCENSORED_NOT_ANSWERING,
   ModelUnavailableError,
   type ChatTarget,
 } from "@/lib/llm";
@@ -165,7 +169,6 @@ const FREE_PROVIDERS: { url: string; model: string }[] = [
   { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "gpt-oss-120b" },
   { url: "https://api.llm7.io/v1/chat/completions", model: "gpt-oss:20b" },
   { url: "https://keylessai.thryx.workers.dev/v1/chat/completions", model: "gpt-4o-mini" },
-  { url: "https://text.pollinations.ai/openai", model: "openai-fast" },
 ];
 
 async function fetchOpenAiAnswer(
@@ -555,32 +558,44 @@ export async function POST(request: NextRequest) {
     }), mediaKind);
   }
 
-  const chatModel: ModelOption | null =
-    chosen && chosen.modality === "chat"
+  // Auto/default = MY uncensored models only, in order: MY_1214_* first
+  // when seated, then OWN_OLLAMA_*/OLLAMA_* own-host gen-x 9B. No
+  // Pollinations/commercial/HF/free fallback, ever. Explicit picks run
+  // exactly that pick (HF explicit-only) with no fallback either.
+  const myCandidates = [MY_1214_ID, OWN_HOST_ID]
+    .map((id) => options.find((o) => o.id === id && o.status === "ready"))
+    .filter((o): o is ModelOption => Boolean(o));
+  const chatModel: ModelOption | null = auto
+    ? (myCandidates[0] ?? null)
+    : chosen && chosen.modality === "chat"
       ? chosen
-      : options.find((o) => o.modality === "chat" && o.status === "ready") ?? null;
+      : null;
 
   if (!chatModel) {
+    const autoStatus = autoModelStatus();
     return Response.json(
-      { error: "No chat model is configured.", code: "LLM_NOT_CONFIGURED" },
+      {
+        error: auto
+          ? autoStatus.message
+          : "That model is not seated/ready. Pick Auto (my uncensored models) or a ready explicit model — no fallback was used.",
+        code: auto ? "MY_UNCENSORED_NOT_ANSWERING" : "MODEL_NOT_READY",
+        autoStatus,
+      },
       { status: 503 },
     );
   }
 
-  // Bring-your-own provider (hamburger Provider panel): when the user has
-  // selected one, chat routes through their key/model. Upstream failure
-  // still falls back to the free chain below, honestly labelled.
-  // Own-host first: when Auto/explicit pick chose the own-host (local)
-  // model, a bring-your-own provider selection must not pre-empt it.
-  const ownHostChosen = chatModel.provider === "local";
-  const fallbackLabel = ownHostChosen
-    ? "Free public chat (fallback — own-host unavailable)"
-    : "Free public chat";
-  const providerTarget = ownHostChosen
-    ? null
-    : await selectedProviderTarget().catch(() => null);
+  const isMyModel =
+    chatModel.id === MY_1214_ID || chatModel.id === OWN_HOST_ID;
+  // Bring-your-own provider only for an explicit non-my pick; it never
+  // pre-empts Auto/default or my models, and never acts as a fallback.
+  const providerTarget =
+    auto || isMyModel
+      ? null
+      : await selectedProviderTarget().catch(() => null);
 
-  if (!providerTarget && chatModel.provider === "free") {
+  // Explicit free pick only: the free chain is never a fallback.
+  if (!providerTarget && !auto && chatModel.provider === "free") {
     try {
       const answer = await fetchFreeAnswer(messages);
       return withQuota(streamTextAnswer(
@@ -592,7 +607,7 @@ export async function POST(request: NextRequest) {
     } catch (error) {
       return Response.json(
         {
-          error: "Could not reach the free model provider. Try again.",
+          error: "Could not reach the explicitly picked free model provider. Try again.",
           code: "FREE_UPSTREAM_ERROR",
           upstream: { detail: (error as Error).message.slice(0, 240) },
         },
@@ -601,101 +616,98 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  let target: ChatTarget & { label?: string };
-  try {
-    target = providerTarget ?? resolveChatTarget(chatModel);
-  } catch (error) {
-    const e = error as ModelUnavailableError;
+  // Candidates in order. Auto tries MY_1214, then own-host; an explicit
+  // pick tries only itself. Failure of all = honest not-answering.
+  const candidates: ModelOption[] = auto ? myCandidates : [chatModel];
+  let target: (ChatTarget & { label?: string }) | null = providerTarget;
+  let upstream: Response | null = null;
+  let lastDetail = "";
+  let lastStatus: number | undefined;
+  const attempts: { modelId: string; engine?: string; detail: string }[] = [];
+
+  const attempt = async (
+    candidateTarget: ChatTarget & { label?: string },
+  ): Promise<Response | null> => {
     try {
-      const answer = await fetchFreeAnswer(messages);
-      return withQuota(streamTextAnswer(
-        answer,
-        persistedSessionId,
-        fallbackLabel,
-        (message) => store.append(persistedSessionId, message),
-      ));
-    } catch (error) {
-      return Response.json(
+      const res = await fetch(
+        `${candidateTarget.baseUrl.replace(/\/+$/, "")}/chat/completions`,
         {
-          error: e.message,
-          code: e.code ?? "MODEL_UNAVAILABLE",
-          upstream: { detail: (error as Error).message.slice(0, 240) },
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${candidateTarget.apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: candidateTarget.model,
+            stream: true,
+            temperature: 0.7,
+            messages: [
+              { role: "system", content: getSystemConfig().prompt + "\n" + settingsPrompt(await readSettings()) },
+              ...messages,
+            ],
+          }),
+          cache: "no-store",
+          signal: AbortSignal.timeout(candidateTarget.timeoutMs ?? 60_000),
         },
-        { status: 503 },
       );
+      if (!res.ok || !res.body) {
+        lastStatus = res.status;
+        lastDetail = res.ok ? "empty body" : await upstreamDetail(res);
+        return null;
+      }
+      return res;
+    } catch (error) {
+      lastDetail = (error as Error).message.slice(0, 240);
+      return null;
+    }
+  };
+
+  if (providerTarget) {
+    upstream = await attempt(providerTarget);
+    if (!upstream) {
+      attempts.push({ modelId: chatModel.id, detail: lastDetail });
+    }
+  } else {
+    for (const candidate of candidates) {
+      let candidateTarget: ChatTarget & { label?: string };
+      try {
+        candidateTarget = resolveChatTarget(candidate);
+      } catch (error) {
+        const e = error as ModelUnavailableError;
+        attempts.push({ modelId: candidate.id, detail: e.message });
+        lastDetail = e.message;
+        continue;
+      }
+      upstream = await attempt(candidateTarget);
+      if (upstream) {
+        target = candidateTarget;
+        break;
+      }
+      attempts.push({
+        modelId: candidate.id,
+        engine: candidateTarget.engine,
+        detail: lastDetail,
+      });
     }
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(`${target.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${target.apiKey}`,
-        "Content-Type": "application/json",
+  if (!upstream || !target) {
+    const autoStatus = autoModelStatus();
+    return Response.json(
+      {
+        error:
+          auto || isMyModel
+            ? `${MY_UNCENSORED_NOT_ANSWERING} — ${auto ? "neither MY_1214_* nor own-host Ollama answered" : `${chatModel.label} did not answer`}. No commercial/free/HF fallback was used.`
+            : "Could not reach the explicitly picked model provider. No fallback was used.",
+        code:
+          auto || isMyModel
+            ? "MY_UNCENSORED_NOT_ANSWERING"
+            : "UPSTREAM_ERROR",
+        autoStatus,
+        upstream: { status: lastStatus, detail: lastDetail.slice(0, 240), attempts },
       },
-      body: JSON.stringify({
-        model: target.model,
-        stream: true,
-        temperature: 0.7,
-        messages: [
-          { role: "system", content: getSystemConfig().prompt + "\n" + settingsPrompt(await readSettings()) },
-          ...messages,
-        ],
-      }),
-      cache: "no-store",
-      // Long timeout for CPU-slow own-host (110s); streamed response.
-      signal: AbortSignal.timeout(target.timeoutMs ?? 60_000),
-    });
-  } catch (error) {
-    // Fallback only on error, honestly labelled (own-host disclosure).
-    try {
-      const answer = await fetchFreeAnswer(messages);
-      return withQuota(streamTextAnswer(
-        answer,
-        persistedSessionId,
-        fallbackLabel,
-        (message) => store.append(persistedSessionId, message),
-      ));
-    } catch {
-      return Response.json(
-        {
-          error: "Could not reach the model provider. Try again.",
-          code: "UPSTREAM_UNREACHABLE",
-          upstream: {
-            detail: (error as Error).message.slice(0, 240),
-          },
-        },
-        { status: 502 },
-      );
-    }
-  }
-
-  if (!upstream.ok || !upstream.body) {
-    const upstreamStatus = upstream.status;
-    const detail = upstream.ok ? "empty body" : await upstreamDetail(upstream);
-    try {
-      const answer = await fetchFreeAnswer(messages);
-      return withQuota(streamTextAnswer(
-        answer,
-        persistedSessionId,
-        fallbackLabel,
-        (message) => store.append(persistedSessionId, message),
-      ));
-    } catch (error) {
-      return Response.json(
-        {
-          error: "Could not reach the model provider. Try again.",
-          code: "UPSTREAM_ERROR",
-          upstream: {
-            status: upstreamStatus,
-            detail: detail.slice(0, 240),
-            freeError: (error as Error).message.slice(0, 240),
-          },
-        },
-        { status: 502 },
-      );
-    }
+      { status: 503 },
+    );
   }
 
   const encoder = new TextEncoder();

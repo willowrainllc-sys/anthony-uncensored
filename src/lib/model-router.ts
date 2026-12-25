@@ -3,6 +3,7 @@ import {
   AUTO_ID,
   AUTO_MODEL,
   MODEL_CATALOG,
+  MY_1214_ID,
   OWN_HOST_ID,
   type ModelModality,
   type ModelOption,
@@ -26,6 +27,13 @@ export function resolveModelOptions(): ModelOption[] {
   const ollamaReady = Boolean(
     envValue("OLLAMA_URL") || envValue("OWN_OLLAMA_BASE_URL"),
   );
+  const my1214Ready = Boolean(envValue("MY_1214_BASE_URL"));
+  const my1214ModelName =
+    envValue("MY_1214_MODEL") || "deepseek-v4.1-flash-1214-uncensored";
+  const ideavoReady = Boolean(envValue("IDEAVO_API_KEY"));
+  const hfReady = Boolean(
+    envValue("HUGGINGFACE_API_KEY") || envValue("HF_TOKEN"),
+  );
   const ownHostModelName =
     envValue("OLLAMA_MODEL") ||
     envValue("OWN_OLLAMA_MODEL") ||
@@ -42,14 +50,30 @@ export function resolveModelOptions(): ModelOption[] {
     } else if (model.modality === "video") {
       // Animated-video route runs keyless; Pollinations key unlocks Wan/Seedance.
       status = "ready";
-    } else if (model.provider === "ideavo" || model.provider === "huggingface" || model.provider === "free") {
-      // Keyless fallback chain (chat) and free Sana (images) run without keys;
-      // a Hugging Face key in Connectors unlocks exact hosted models.
+    } else if (model.provider === "ideavo") {
+      // Explicit pick only, and only when its key is seated.
+      status = ideavoReady ? "ready" : "needs-key";
+    } else if (model.provider === "huggingface" && model.modality === "chat") {
+      // HF chat is explicit-only and needs a seated HF token; never Auto.
+      status = hfReady ? "ready" : "needs-key";
+    } else if (model.provider === "huggingface" || model.provider === "free") {
+      // Explicit free pick / free Sana images run without keys.
       status = "ready";
     } else if (model.provider === "local") {
       status = ollamaReady ? "ready" : "local";
     } else {
       status = "local";
+    }
+    if (model.id === MY_1214_ID) {
+      return {
+        ...model,
+        status: my1214Ready ? "ready" : "local",
+        engine: "my-1214",
+        servedModel: my1214ModelName,
+        blurb: my1214Ready
+          ? `Auto/default #1. My 1214 Uncensored seated, serving ${my1214ModelName} (engine=my-1214). No commercial/free fallback.`
+          : model.blurb,
+      };
     }
     if (model.id === OWN_HOST_ID) {
       return {
@@ -58,7 +82,7 @@ export function resolveModelOptions(): ModelOption[] {
         engine: "own-host",
         servedModel: ownHostModelName,
         blurb: ollamaReady
-          ? `Auto #1. Own host seated, serving ${ownHostModelName} (engine=own-host). Not the 763B 1214 Uncensored weights.`
+          ? `Auto/default #2 (after MY_1214_*). Own host seated, serving ${ownHostModelName} (engine=own-host). Not the 763B 1214 Uncensored weights.`
           : model.blurb,
       };
     }
@@ -67,7 +91,8 @@ export function resolveModelOptions(): ModelOption[] {
 }
 
 export function defaultChatModelId() {
-  return envValue("IDEAVO_MODEL") || "deepseek/deepseek-v4.1-flash-1017";
+  // Default = Auto = my uncensored models only (MY_1214_* then own-host).
+  return AUTO_ID;
 }
 
 const CODE_HINTS =
@@ -115,48 +140,28 @@ export function routeAutoMessage(
     }
   }
 
+  // Auto/default chat = MY uncensored models only, in order:
+  //   #1 MY_1214_* (my 1214 Uncensored) when seated
+  //   #2 OWN_OLLAMA_*/OLLAMA_* own-host gen-x 9B when seated
+  // No Pollinations/commercial/HF/free fallback. Neither seated =
+  // honest MY UNCENSORED MODEL NOT ANSWERING (caller surfaces it).
   const chats = ready("chat");
-  if (chats.length > 0) {
-    // Auto #1 period: OWN HOST first when seated (local is only "ready"
-    // when OWN_OLLAMA_BASE_URL/OLLAMA_URL is seated — no provider key).
-    // Then provider-key uncensored if ever seated, Ideavo, honest fallback.
-    const pick = (special?: (c: ModelOption) => boolean) => {
-      for (const provider of ["local", "openuncensored", "chutes", "ideavo", "openrouter", "huggingface", "free"] as const) {
-        const group = chats.filter((c) => c.provider === provider);
-        if (group.length === 0) continue;
-        const ordered =
-          provider === "local"
-            ? [...group].sort(
-                (a, b) =>
-                  (a.id === OWN_HOST_ID ? -1 : 0) -
-                  (b.id === OWN_HOST_ID ? -1 : 0),
-              )
-            : group;
-        return (special && ordered.find(special)) ?? ordered[0];
-      }
-      return chats[0];
-    };
-    const reasonFor = (m: ModelOption, suffix = "") =>
-      m.provider === "local"
-        ? `Chose own-host ${m.servedModel ?? m.label} (engine=own-host)${suffix}`
-        : `Chose ${m.label}${suffix}`;
-    if (CODE_HINTS.test(message)) {
-      const preferred = pick((c) => /deepseek|qwen/i.test(c.label));
-      return {
-        modelId: preferred.id,
-        modality: "chat",
-        reason: reasonFor(preferred, " for coding"),
-      };
-    }
-    const preferred = pick();
+  const mine = [MY_1214_ID, OWN_HOST_ID]
+    .map((id) => chats.find((c) => c.id === id))
+    .filter((c): c is ModelOption => Boolean(c));
+  if (mine.length > 0) {
+    const pick = mine[0];
     return {
-      modelId: preferred.id,
+      modelId: pick.id,
       modality: "chat",
-      reason: reasonFor(preferred),
+      reason:
+        pick.id === MY_1214_ID
+          ? `Chose my 1214 Uncensored ${pick.servedModel ?? pick.label} (engine=my-1214)${CODE_HINTS.test(message) ? " for coding" : ""}`
+          : `Chose own-host ${pick.servedModel ?? pick.label} (engine=own-host)${CODE_HINTS.test(message) ? " for coding" : ""}`,
     };
   }
 
-  return { modelId: null, modality: "chat", reason: "No model is configured" };
+  return { modelId: null, modality: "chat", reason: "MY UNCENSORED MODEL NOT ANSWERING — neither MY_1214_* nor OWN_OLLAMA_*/OLLAMA_* is seated; no commercial/free fallback" };
 }
 
 /**

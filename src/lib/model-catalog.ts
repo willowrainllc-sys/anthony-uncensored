@@ -41,6 +41,9 @@ export interface ModelOption extends ModelDefinition {
 
 export const AUTO_ID = "auto";
 
+/** Catalogue id for Anthony's own 1214 Uncensored endpoint (MY_1214_* env). */
+export const MY_1214_ID = "my-1214/deepseek-v4.1-flash-1214-uncensored";
+
 /** Catalogue id for our own-hosted Ollama model (gen-x gateway). */
 export const OWN_HOST_ID = "own-host/eriktonon-deepseek-v4.1-flash-1017";
 
@@ -53,19 +56,28 @@ export const AUTO_MODEL: ModelOption = {
   label: "Auto",
   modality: "chat",
   provider: "local",
-  blurb: "Own-host first when seated; honest fallback only if unavailable.",
+  blurb: "My uncensored models only: MY_1214_* first when seated, then own-host Ollama (gen-x) 9B. No commercial/free fallback — if neither answers: MY UNCENSORED MODEL NOT ANSWERING.",
   status: "ready",
   auto: true,
 };
 
 export const MODEL_CATALOG: readonly ModelDefinition[] = [
-  // --- Chat: Auto #1 when seated (own host, no provider key) -------------
+  // --- Chat: Auto #1 when seated (Anthony's own 1214 endpoint) ----------
+  {
+    id: MY_1214_ID,
+    label: "My 1214 Uncensored",
+    modality: "chat",
+    provider: "local",
+    blurb: "Auto/default #1 when seated. Anthony's own 1214 Uncensored endpoint via MY_1214_BASE_URL + MY_1214_MODEL + MY_1214_TOKEN. Not seated = not answering; no commercial/free fallback.",
+    tag: "my-1214",
+  },
+  // --- Chat: Auto #2 when seated (own host, no provider key) -------------
   {
     id: OWN_HOST_ID,
     label: "Own host · DeepSeek V4.1 Flash 1017 (9B)",
     modality: "chat",
     provider: "local",
-    blurb: "Auto #1 when seated. Our own host serving eriktonon/deepseek-v4.1-flash-1017:latest (9B) — not the 763B 1214 Uncensored weights. Needs OWN_OLLAMA_BASE_URL + OWN_GATEWAY_TOKEN seated (or OLLAMA_URL/OLLAMA_API_KEY).",
+    blurb: "Auto/default #2 when seated (after MY_1214_*). Our own host serving eriktonon/deepseek-v4.1-flash-1017:latest (9B) — not the 763B 1214 Uncensored weights. Needs OWN_OLLAMA_BASE_URL + OWN_GATEWAY_TOKEN seated (or OLLAMA_URL/OLLAMA_API_KEY).",
     tag: "own-host",
   },
   // --- Chat: provider-key uncensored (only if a key is ever seated) ------
@@ -74,7 +86,7 @@ export const MODEL_CATALOG: readonly ModelDefinition[] = [
     label: "DeepSeek V4.1 Flash 1214 Uncensored",
     modality: "chat",
     provider: "openuncensored",
-    blurb: "Auto #1. Abliterated DeepSeek V4.1 Flash 1214, 1M context. Runs on OpenUncensored.",
+    blurb: "Explicit pick only — never Auto/default, never a fallback. Abliterated DeepSeek V4.1 Flash 1214, 1M context. Runs on OpenUncensored.",
     tag: "uncensored",
   },
   // --- Chat -------------------------------------------------------------
@@ -83,7 +95,7 @@ export const MODEL_CATALOG: readonly ModelDefinition[] = [
     label: "Free public chat",
     modality: "chat",
     provider: "free",
-    blurb: "No API key needed. Shared public fallback — may queue at busy times.",
+    blurb: "Explicit pick only — never Auto/default, never a fallback for my models. No API key needed; may queue at busy times.",
     tag: "free",
   },
   {
@@ -91,7 +103,7 @@ export const MODEL_CATALOG: readonly ModelDefinition[] = [
     label: "DeepSeek V4.1 Flash",
     modality: "chat",
     provider: "ideavo",
-    blurb: "Fast, unfiltered general chat and code. Included.",
+    blurb: "Explicit pick only — never Auto/default, never a fallback. Fast general chat and code via Ideavo.",
     tag: "uncensored",
   },
 
@@ -100,7 +112,7 @@ export const MODEL_CATALOG: readonly ModelDefinition[] = [
     label: "Hermes 4 · 405B",
     modality: "chat",
     provider: "huggingface",
-    blurb: "Large open model with a neutral, low-refusal style.",
+    blurb: "Explicit pick only — Hugging Face is never Auto/default and never a fallback. Large open model with a neutral, low-refusal style.",
     tag: "hosted",
   },
   {
@@ -108,7 +120,7 @@ export const MODEL_CATALOG: readonly ModelDefinition[] = [
     label: "Qwen3 · 235B",
     modality: "chat",
     provider: "huggingface",
-    blurb: "Strong multilingual reasoning and long-form writing.",
+    blurb: "Explicit pick only — Hugging Face is never Auto/default and never a fallback. Strong multilingual reasoning and long-form writing.",
     tag: "hosted",
   },
   // --- Open-weight uncensored (Chutes) -----------------------------------
