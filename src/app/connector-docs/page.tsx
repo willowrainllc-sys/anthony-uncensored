@@ -20,9 +20,9 @@ export const metadata = {
   title: `${siteName} MCP Connector — Docs`,
   description:
     `Full-scope MCP connector for ${siteName}: public read tools plus ` +
-    "approval-gated write proposals (task/message/share/browser/code/" +
-    "deploy/connector action). Writes never execute unauthenticated and " +
-    "never without signed-in owner approval in-app (executed:false).",
+    "Allow/Deny write tools (task/message/share/browser/code/deploy/" +
+    "connector action), never Ask except money/credit. Signed-in " +
+    "non-money Allow, unauthenticated Deny, secrets Deny human-only.",
 };
 
 const TOOLS: { name: string; summary: string; args: string }[] = [
@@ -60,25 +60,25 @@ const TOOLS: { name: string; summary: string; args: string }[] = [
   {
     name: "propose_task / propose_message / propose_share",
     summary:
-      "WRITE (approval-gated): propose a task, a message draft, or a share. Unauthenticated calls return approval-required with executed:false and store nothing; a signed-in owner call creates a pending proposal to approve/deny in-app. Nothing is sent or shared by these tools.",
+      "WRITE (Allow/Deny; money Ask): task, message, or share. Signed-in owner non-money = Allow (executes in one call if a backend is seated, else backend_not_seated, executed:false); unauthenticated = Deny (executed:false, nothing stored); money/credit only = Ask (pending owner approval); secrets = Deny human-only.",
     args: "title, summary?, tool fields (body/resourceRef/…), confirm:true (required body gate)",
   },
   {
     name: "propose_browser_action / propose_code_change / propose_deploy",
     summary:
-      "WRITE (approval-gated): propose a browser action, code change, or deployment. Same gate: no browser opened, no code pushed, nothing deployed by these tools; owner approval in-app first, executed:false until approved.",
+      "WRITE (Allow/Deny; money Ask): browser action, code change, or deployment. Same model: signed-in non-money Allow (backend_not_seated honestly when no backend/credential is seated), unauthenticated Deny, checkout/paid-plan money steps Ask.",
     args: "title, summary?, action/instructions/project…, confirm:true",
   },
   {
     name: "propose_connector_action",
     summary:
-      "WRITE (approval-gated): propose any connected API/connector action. Connected APIs request full official read+write OAuth scopes at connect time (provider app enablement/review may be required); a granted scope never bypasses owner approval. No connector is called by this tool.",
+      "WRITE (Allow/Deny; money Ask): any connected API/connector action. Connected APIs request full official read+write OAuth scopes at connect time (provider app enablement/review may be required); a granted scope never turns money Ask or secret Deny into Allow.",
     args: "title, connector, operation, details?, confirm:true",
   },
   {
     name: "approval_status",
     summary:
-      "Your own pending/approved/denied write proposals (signed-in owner only; unauthenticated callers get approval-required and no data).",
+      "Your own money/credit Ask proposals, pending/approved/denied (signed-in owner only; unauthenticated callers get Deny and no data). Non-money writes never Ask.",
     args: "none",
   },
   {
@@ -136,16 +136,19 @@ export default function ConnectorDocsPage() {
         A full-scope <strong>Model Context Protocol</strong> connector for{" "}
         {siteName}. Stateless Streamable HTTP (JSON-RPC 2.0 over POST).
         Read tools are public with no auth. Write tools are{" "}
-        <strong>approval-gated proposals only</strong>: unauthenticated
-        calls return <span style={code}>approval-required</span> with{" "}
-        <span style={code}>executed:false</span> and store nothing; a
-        signed-in owner call creates a pending proposal that the owner
-        approves or denies in-app — approval is not an MCP tool, so callers
-        cannot self-approve. Body gates:{" "}
-        <span style={code}>confirm:true</span> is required and
-        secret-looking fields are rejected. While the Muse connector is
-        review-pending (submitted Dec 24, 2026, not approved/connected),
-        even an approved proposal is only recorded, not executed.
+        <strong>Allow/Deny only, never Ask — except money/credit</strong>:
+        signed-in owner non-money = Allow (executes autonomously in one
+        call if a backend/credential is seated, otherwise{" "}
+        <span style={code}>backend_not_seated</span> with{" "}
+        <span style={code}>executed:false</span>); unauthenticated
+        non-money = Deny (<span style={code}>permission:deny</span>,
+        nothing stored); money/credit only (payments, charges, refunds,
+        purchases, subscriptions, checkout, trading, billing, credit) =
+        Ask, a pending proposal the owner approves or denies in-app;
+        secrets/passwords/OTP/seed phrases/biometrics = Deny, human-only.
+        Body gate: <span style={code}>confirm:true</span> is required for
+        Allow execution. The Muse connector is review-pending
+        (submitted Dec 24, 2026, not approved/connected).
       </p>
       <p>
         OAuth scopes: connected third-party APIs request the full official
@@ -154,7 +157,7 @@ export default function ConnectorDocsPage() {
         Box, Calendly, Zoom) use the owner&apos;s workspace grant instead
         of scope strings. Provider app enablement or review/verification
         may still be required before consent succeeds. A granted scope
-        never bypasses the approval gate above.
+        never turns money Ask or secret Deny into Allow.
       </p>
 
       <h2>Endpoint</h2>
@@ -179,7 +182,7 @@ export default function ConnectorDocsPage() {
         <li>Methods: initialize, ping, tools/list, tools/call</li>
         <li>
           Rate limits per IP: {askTool} and public_url_summary 10/min,
-          write proposals 20/min, other tools 60/min
+          write tools 20/min, other tools 60/min
         </li>
       </ul>
 
@@ -198,9 +201,9 @@ export default function ConnectorDocsPage() {
       <pre style={pre}>{example}</pre>
       <p>
         In an MCP client, add a Streamable HTTP server with the endpoint URL
-        above — no API key or login needed for read tools. Write proposals
-        additionally need a signed-in owner session plus in-app approval,
-        and return approval-required (executed:false) without them.
+        above — no API key or login needed for read tools. Non-money
+        writes need a signed-in owner session (Allow) and return Deny
+        without one; money/credit returns Ask (pending owner approval).
       </p>
 
       <h2>Pricing, honestly</h2>

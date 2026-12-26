@@ -86,16 +86,20 @@ export default function TermsPage() {
             </h2>
             <p className="mt-2">
               Our free connector tools (MCP) include public read tools (no
-              account required) and approval-gated write proposals (task,
-              message, share, browser, code, deploy, connector action).
-              Write proposals never execute unauthenticated and never
-              execute without signed-in owner approval in-app; they return
-              executed:false until approved, and while Muse review is
-              pending an approved proposal is recorded only. The connector
-              accepts no payments. Connected third-party APIs request full
-              official read+write OAuth scopes at connect time where
-              applicable, subject to provider enablement/review; scopes
-              never bypass owner approval. Rate limits apply and free model
+              account required) and Allow/Deny write tools (task,
+              message, share, browser, code, deploy, connector action),
+              never Ask except money/credit. Signed-in owner non-money
+              writes are Allow and execute autonomously when a backend
+              is seated (otherwise backend_not_seated, executed:false);
+              unauthenticated non-money writes are Deny; money/credit
+              only is Ask (pending owner approval in-app, executed:false
+              until approved); secrets/passwords/OTP/seed
+              phrases/biometrics are Deny, human-only. The connector
+              accepts no payments itself. Connected third-party APIs
+              request full official read+write OAuth scopes at connect
+              time where applicable, subject to provider
+              enablement/review; scopes never turn money Ask or secret
+              Deny into Allow. Rate limits apply and free model
               providers may queue or be unavailable. Do not send secrets,
               passwords, or payment details to any tool. Connector data
               handling is described in our Privacy Policy; contact

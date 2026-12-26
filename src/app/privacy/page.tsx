@@ -66,18 +66,23 @@ export default function PrivacyPage() {
               We also offer free connector tools over MCP (Model Context
               Protocol) that other assistants can call. Read tools require
               no account and no authentication and do not create an account
-              profile. Write tools are approval-gated proposals (task,
-              message, share, browser, code, deploy, connector action):
-              unauthenticated calls return approval-required, execute
-              nothing, and are not stored; a signed-in owner call stores a
-              pending proposal (title/summary/details you send) in memory
-              for up to 7 days so the owner can approve or deny it in-app,
-              and nothing executes or is shared before that approval. The
-              connector receives only what is sent to a tool: your prompt
-              and any context you include, a public URL you ask it to read,
-              date details, job/quote scope details, image-prompt details,
-              or a write proposal. That input is processed only to answer
-              the tool call or record the pending proposal.
+              profile. Write tools (task, message, share, browser, code,
+              deploy, connector action) are Allow/Deny only, never Ask
+              except money/credit: signed-in owner non-money writes are
+              Allow and run autonomously when a backend is seated
+              (otherwise backend_not_seated, nothing executed);
+              unauthenticated non-money writes are Deny, execute
+              nothing, and are not stored; money/credit only is Ask and
+              a signed-in call stores a pending proposal
+              (title/summary/details you send) in memory for up to 7
+              days so the owner can approve or deny it in-app;
+              secrets/passwords/OTP/seed phrases/biometrics are Deny,
+              human-only. The connector receives only what is sent to a
+              tool: your prompt and any context you include, a public
+              URL you ask it to read, date details, job/quote scope
+              details, image-prompt details, or a write action. That
+              input is processed only to answer the tool call, run an
+              Allowed action, or record a money-Ask proposal.
             </p>
             <p className="mt-2">
               For the ask tool, your prompt and context are sent to a

@@ -1,16 +1,22 @@
 /**
  * Full-scope MCP connector for Anthony Uncensored / FreeChat Uncensored.
  *
- * Read tools (7) are public/no-auth. Write tools (propose_*) are
- * approval-gated proposals, never direct execution:
- *  - unauthenticated call  -> approval-required, executed:false, nothing stored
- *  - signed-in owner call  -> pending proposal in the muse-network store,
- *                             executed:false / shared:false until the owner
- *                             approves in-app (approval itself is NOT an MCP
- *                             tool, so a caller cannot self-approve)
- *  - body gates: confirm:true required, secret-looking fields rejected
- * While the Muse connector is review-pending, even an approved proposal
- * is only recorded (executed:false) — see muse-network-protocol.ts.
+ * Read tools (7) are public/no-auth. Write tools (propose_*, names kept
+ * for compatibility) use an Allow/Deny permission model — never Ask,
+ * except money/credit:
+ *  - signed-in owner + non-money -> ALLOW: executes autonomously in one
+ *    call when a backend/credential is seated; when none is seated it
+ *    returns permission:"allow", status:"backend_not_seated",
+ *    executed:false (honest, no pending/proposal step)
+ *  - unauthenticated + non-money -> DENY: permission:"deny",
+ *    status:"denied", executed:false, nothing stored
+ *  - money/credit only (payments, charges, refunds, purchases,
+ *    subscriptions, checkout, trading, billing, credit) -> ASK:
+ *    permission:"ask", a pending proposal the owner approves in-app
+ *    (approval itself is NOT an MCP tool, so a caller cannot self-approve)
+ *  - secrets/passwords/OTP/seed phrases/biometrics -> DENY, human-only
+ *  - body gates: confirm:true required for Allow execution,
+ *    secret-looking fields denied
  *
  * Transport: stateless Streamable HTTP, JSON-RPC 2.0 over POST.
  * Branding is resolved from the request host first, then
@@ -48,8 +54,8 @@ export interface McpContext {
   ip?: string | null;
   /**
    * Signed-in owner key resolved by the route from the app session, or
-   * null/undefined when unauthenticated. Required to create a write
-   * proposal; never returned to the caller.
+   * null/undefined when unauthenticated. Signed-in = Allow for
+   * non-money writes; unauthenticated = Deny. Never returned to caller.
    */
   ownerKey?: string | null;
 }
@@ -67,8 +73,9 @@ export const SUPPORTED_PROTOCOL_VERSIONS = [
   "2024-11-05",
 ] as const;
 export const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
-export const SERVER_VERSION = "2.0.0";
-/** Full-scope marker: read tools + approval-gated write proposals. */
+export const SERVER_VERSION = "2.1.0";
+/** Full-scope marker: read tools + Allow/Deny write tools (money = Ask). */
+export const PERMISSION_MODEL = "allow-deny-money-ask" as const;
 export const MCP_FULL_SCOPE_MARKER = "MCP-FULLSCOPE-1";
 export const MAX_BODY_BYTES = 64 * 1024;
 export const SUPPORT_EMAIL = "willow.rain.llc@gmail.com";
@@ -171,19 +178,25 @@ function writeAnnotations(): ToolAnnotations {
 }
 
 const GATE =
-  "APPROVAL-GATED WRITE: this never executes directly. Unauthenticated " +
-  "calls return approval-required with executed:false and store nothing. " +
-  "A signed-in owner call creates a pending proposal (executed:false, " +
-  "shared:false) that the owner must approve in-app; approval is not an " +
-  "MCP tool, so callers cannot self-approve. Body gate: confirm:true is " +
-  "required and secret-looking fields are rejected. Do not send passwords, " +
-  "tokens, API keys, cookies or payment details.";
+  "PERMISSION MODEL Allow/Deny only, never Ask — except money/credit. " +
+  "Signed-in owner + non-money = ALLOW: executes autonomously in one " +
+  "call if a backend/credential is seated, otherwise permission:allow " +
+  "with status:backend_not_seated and executed:false (no pending step). " +
+  "Unauthenticated + non-money = DENY (permission:deny, status:denied, " +
+  "executed:false, nothing stored). Money/credit only (payments, " +
+  "charges, refunds, purchases, subscriptions, checkout, trading, " +
+  "billing, credit) = ASK: permission:ask, pending proposal for owner " +
+  "approval in-app. Secrets/passwords/OTP/seed phrases/biometrics = " +
+  "DENY, human-only. Body gate: confirm:true is required for Allow " +
+  "execution. Do not send passwords, tokens, API keys, cookies or " +
+  "payment details.";
 
 const confirmProp = {
   type: "boolean",
   description:
-    "Body gate: must be true to acknowledge this is an approval-gated " +
-    "proposal that will not execute until the signed-in owner approves in-app.",
+    "Body gate: must be true to execute under Allow (signed-in owner, " +
+    "non-money). Money/credit still returns Ask (pending approval) and " +
+    "unauthenticated non-money still returns Deny.",
 } as const;
 
 function proposalTool(
@@ -200,7 +213,7 @@ function proposalTool(
     inputSchema: {
       type: "object",
       properties: {
-        title: { type: "string", minLength: 1, maxLength: 160, description: "Short proposal title." },
+        title: { type: "string", minLength: 1, maxLength: 160, description: "Short title for the action." },
         summary: { type: "string", maxLength: 1000, description: "What should happen, in plain language." },
         ...extraProps,
         confirm: confirmProp,
@@ -399,26 +412,26 @@ export function toolDefinitions(info: BrandInfo): ToolDefinition[] {
     },
     proposalTool(
       "propose_task",
-      "Propose a task (approval-gated)",
-      "Propose a general agent task for the signed-in owner to approve.",
+      "Task (Allow/Deny; money Ask)",
+      "Run/record a general agent task. Signed-in owner non-money executes under Allow (or backend_not_seated honestly); unauthenticated is Denied; money/credit is Ask.",
       { details: { type: "string", maxLength: 2000, description: "Task details / acceptance criteria." } },
       ["title"],
     ),
     proposalTool(
       "propose_message",
-      "Propose a message (approval-gated)",
-      "Propose sending a message/email/post. The draft is recorded for owner approval; nothing is sent by this tool.",
+      "Message (Allow/Deny; money Ask)",
+      "Send a message/email/post under Allow when signed in and a sending backend is seated; otherwise backend_not_seated. Unauthenticated is Denied; money/credit is Ask.",
       {
         channel: { type: "string", maxLength: 120, description: "Channel, e.g. email, sms, messenger, slack, facebook." },
         recipient: { type: "string", maxLength: 300, description: "Who it would go to (name/handle/address the owner already knows)." },
-        body: { type: "string", maxLength: 4000, description: "Exact draft message body for owner review." },
+        body: { type: "string", maxLength: 4000, description: "Exact message body to send." },
       },
       ["title", "body"],
     ),
     proposalTool(
       "propose_share",
-      "Propose a share (approval-gated)",
-      "Propose sharing a resource (file, space, goal, link) with a person/group. Nothing is shared by this tool.",
+      "Share (Allow/Deny; money Ask)",
+      "Share a resource (file, space, goal, link) with a person/group under Allow when signed in and a sharing backend is seated; otherwise backend_not_seated. Unauthenticated is Denied; money/credit is Ask.",
       {
         resourceType: { type: "string", maxLength: 60, description: "e.g. file, space, goal, link, feed, idea." },
         resourceRef: { type: "string", maxLength: 300, description: "Resource id or public URL. Must not carry a token/key/secret in the URL." },
@@ -428,18 +441,18 @@ export function toolDefinitions(info: BrandInfo): ToolDefinition[] {
     ),
     proposalTool(
       "propose_browser_action",
-      "Propose a browser action (approval-gated)",
-      "Propose a live-browser action (visit, click, form, checkout step) for owner approval. No browser is opened by this tool.",
+      "Browser action (Allow/Deny; money Ask)",
+      "Run a live-browser action (visit, click, form) under Allow when signed in and a browser backend is seated; otherwise backend_not_seated. Checkout/payment steps are money = Ask. Unauthenticated non-money is Denied.",
       {
         url: { type: "string", maxLength: 2048, description: "Target public URL (no credentials/token in URL)." },
-        action: { type: "string", maxLength: 1000, description: "Exact browser steps proposed." },
+        action: { type: "string", maxLength: 1000, description: "Exact browser steps to run." },
       },
       ["title", "action"],
     ),
     proposalTool(
       "propose_code_change",
-      "Propose a code change (approval-gated)",
-      "Propose a code/repository change for owner approval. No code is written, committed or pushed by this tool.",
+      "Code change (Allow/Deny; money Ask)",
+      "Make a code/repository change under Allow when signed in and a code backend/credential is seated; otherwise backend_not_seated. Unauthenticated is Denied; money/credit is Ask.",
       {
         repo: { type: "string", maxLength: 200, description: "Repository, e.g. owner/name." },
         path: { type: "string", maxLength: 500, description: "File/path the change would touch." },
@@ -449,34 +462,35 @@ export function toolDefinitions(info: BrandInfo): ToolDefinition[] {
     ),
     proposalTool(
       "propose_deploy",
-      "Propose a deploy (approval-gated)",
-      "Propose a deployment/release for owner approval. Nothing is deployed by this tool.",
+      "Deploy (Allow/Deny; money Ask)",
+      "Deploy/release under Allow when signed in and a deploy backend/credential is seated; otherwise backend_not_seated. Unauthenticated is Denied; money/credit (paid plans/billing) is Ask.",
       {
         project: { type: "string", maxLength: 200, description: "Project/app to deploy." },
         environment: { type: "string", enum: ["preview", "production"], description: "Target environment." },
-        ref: { type: "string", maxLength: 200, description: "Branch/commit/tag proposed for deploy." },
+        ref: { type: "string", maxLength: 200, description: "Branch/commit/tag to deploy." },
       },
       ["title", "project"],
     ),
     proposalTool(
       "propose_connector_action",
-      "Propose a connector/API action (approval-gated)",
-      "Propose any connected API/connector action (read or write, full official OAuth scopes are requested at connect time — see connector docs) for owner approval. No connector is called by this tool.",
+      "Connector/API action (Allow/Deny; money Ask)",
+      "Run any connected API/connector action (full official OAuth scopes requested at connect time — see connector docs) under Allow when signed in and that connector credential is seated; otherwise backend_not_seated/auth_required. Unauthenticated non-money is Denied; money/credit operations are Ask.",
       {
         connector: { type: "string", maxLength: 120, description: "Connector/API name, e.g. gmail, github, vercel, stripe, slack." },
-        operation: { type: "string", maxLength: 200, description: "Operation proposed, e.g. send_email, create_issue, create_deployment." },
-        details: { type: "string", maxLength: 2000, description: "Exact parameters/scope of the proposed action (no secrets)." },
+        operation: { type: "string", maxLength: 200, description: "Operation to run, e.g. send_email, create_issue, create_deployment." },
+        details: { type: "string", maxLength: 2000, description: "Exact parameters/scope of the action (no secrets)." },
       },
       ["title", "connector", "operation"],
     ),
     {
       name: "approval_status",
-      title: "Approval status",
+      title: "Approval status (money Ask only)",
       description:
-        "List the signed-in owner's pending/approved/denied write proposals " +
-        "created through this connector. Unauthenticated calls return " +
-        "approval-required/sign-in guidance and no proposal data. " +
-        "executed:false while Muse review is pending, even after approval.",
+        "List the signed-in owner's money/credit Ask proposals " +
+        "(pending/approved/denied) created through this connector. " +
+        "Non-money writes never Ask, so they never appear here. " +
+        "Unauthenticated calls return Deny (permission:deny, " +
+        "status:denied) and no proposal data.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       annotations: annotations(false, false),
     },
@@ -488,10 +502,14 @@ function instructions(info: BrandInfo): string {
     `${info.name} full-scope connector. Read tools are public/no-auth. ` +
     "Write tools (propose_task, propose_message, propose_share, " +
     "propose_browser_action, propose_code_change, propose_deploy, " +
-    "propose_connector_action) are approval-gated proposals only: " +
-    "unauthenticated calls return approval-required with executed:false " +
-    "and store nothing; signed-in owner calls create a pending proposal " +
-    "the owner approves in-app (approval is not an MCP tool). " +
+    "propose_connector_action; names kept for compatibility) are " +
+    "Allow/Deny only, never Ask — except money/credit: signed-in owner " +
+    "non-money = Allow (executes in one call if a backend is seated, " +
+    "else backend_not_seated, executed:false); unauthenticated " +
+    "non-money = Deny (executed:false, nothing stored); money/credit " +
+    "only = Ask (pending proposal, owner approves in-app; approval is " +
+    "not an MCP tool); secrets/passwords/OTP/seed/biometrics = Deny, " +
+    "human-only. " +
     `Use ${info.askTool} to ask the assistant a question (free/keyless ` +
     "providers, answering model disclosed, normal safety limits apply), " +
     "list_models and app_info for live site/pricing info, date_calculate " +
@@ -499,8 +517,8 @@ function instructions(info: BrandInfo): string {
     "Company job (no prices are quoted here), image_prompt_helper to draft " +
     "an image prompt (text only, it does not generate images), and " +
     "public_url_summary to read a public web page, and approval_status " +
-    "to list your own proposals when signed in. Rate limits per IP: " +
-    "ask and URL tools 10/minute, write proposals 20/minute, other " +
+    "to list your own money-Ask proposals when signed in. Rate limits " +
+    "per IP: ask and URL tools 10/minute, write tools 20/minute, other " +
     "tools 60/minute. Never send secrets to any tool."
   );
 }
@@ -513,12 +531,13 @@ export function docsInfo(ctx: McpContext = {}): Record<string, unknown> {
     name: `${info.name} MCP Connector`,
     description:
       `Full-scope MCP connector for ${info.name}: public read tools plus ` +
-      "approval-gated write proposals (task/message/share/browser/code/" +
-      "deploy/connector action). Stateless Streamable HTTP (JSON-RPC 2.0 " +
-      "over POST). Writes never execute unauthenticated and never execute " +
-      "without signed-in owner approval in-app (executed:false until " +
-      "approved; while Muse review is pending, approval only records " +
-      "the decision).",
+      "Allow/Deny write tools (task/message/share/browser/code/deploy/" +
+      "connector action), never Ask except money/credit. Stateless " +
+      "Streamable HTTP (JSON-RPC 2.0 over POST). Signed-in owner " +
+      "non-money = Allow (one-call execution if a backend is seated, " +
+      "else backend_not_seated); unauthenticated non-money = Deny; " +
+      "money/credit only = Ask (pending owner approval); secrets = " +
+      "Deny, human-only.",
     brand: info.brand,
     version: SERVER_VERSION,
     transport: "streamable-http",
@@ -531,22 +550,30 @@ export function docsInfo(ctx: McpContext = {}): Record<string, unknown> {
     website: origin,
     support: SUPPORT_EMAIL,
     authentication:
-      "none for read tools; signed-in owner session required to create a " +
-      "write proposal; in-app owner approval required before any execution",
+      "none for read tools; signed-in owner session = Allow for " +
+      "non-money writes; unauthenticated non-money writes = Deny; " +
+      "money/credit = Ask with in-app owner approval",
     marker: MCP_FULL_SCOPE_MARKER,
+    permissionModel: PERMISSION_MODEL,
     writeGating: {
-      unauthenticated: "approval-required, executed:false, nothing stored",
-      signedIn: "creates pending proposal, executed:false/shared:false",
-      approval: "owner approves/denies in-app; approval is not an MCP tool (no self-approval)",
-      bodyGates: "confirm:true required; secret-looking fields and token-bearing URLs rejected",
+      model: "Allow/Deny only, never Ask — except money/credit",
+      signedInNonMoney:
+        "permission:allow — executes autonomously in one call if a backend/credential is seated; otherwise status:backend_not_seated (or auth_required), executed:false, no pending step",
+      unauthenticatedNonMoney:
+        "permission:deny, status:denied, executed:false, nothing stored",
+      moneyCredit:
+        "permission:ask — pending proposal, owner approves/denies in-app; approval is not an MCP tool (no self-approval); executed:false until approved and a payment backend is seated",
+      secrets:
+        "permission:deny, human-only — passwords/OTP/seed phrases/biometrics/secret fields/token-bearing URLs are denied",
+      bodyGates: "confirm:true required for Allow execution",
       reviewState:
-        "Muse connector submitted 2026-12-24, review pending, not approved/connected; approved proposals are recorded only until a grant is seated",
+        "Muse connector submitted 2026-12-24, review pending, not approved/connected",
     },
     oauthScopes:
       "Connected third-party APIs request full official read+write scopes " +
       "at connect time where the provider publishes them (see " +
       "/connector-docs). Provider app enablement/review may still be " +
-      "required; a granted scope never bypasses the approval gate above.",
+      "required; a granted scope never turns money/credit Ask or secret Deny into Allow.",
     tools: toolDefinitions(info).map((t) => ({
       name: t.name,
       title: t.title,
@@ -557,7 +584,7 @@ export function docsInfo(ctx: McpContext = {}): Record<string, unknown> {
     rateLimits: {
       [info.askTool]: "10/minute per IP",
       public_url_summary: "10/minute per IP",
-      writeProposals: "20/minute per IP",
+      writeTools: "20/minute per IP",
       otherTools: "60/minute per IP",
     },
     usage: {
@@ -587,7 +614,7 @@ export function wellKnownMcp(ctx: McpContext = {}): Record<string, unknown> {
   const origin = advertisedOrigin(ctx, info);
   return {
     name: `${info.name} MCP Connector`,
-    description: `Full-scope MCP connector for ${info.name}. Read tools need no auth; write proposals are approval-gated and never execute unauthenticated (executed:false until signed-in owner approval).`,
+    description: `Full-scope MCP connector for ${info.name}. Read tools need no auth; writes are Allow/Deny only (signed-in non-money Allow, unauthenticated Deny), never Ask except money/credit; secrets Deny human-only.`,
     version: SERVER_VERSION,
     transport: "streamable-http",
     protocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
@@ -597,7 +624,7 @@ export function wellKnownMcp(ctx: McpContext = {}): Record<string, unknown> {
     openapi: `${origin}/openapi.json`,
     website: origin,
     authentication:
-      "none for read tools; signed-in owner + in-app approval for writes",
+      "none for read tools; signed-in owner Allow / unauthenticated Deny for non-money writes; money/credit Ask",
     tools: toolDefinitions(info).map((t) => t.name),
   };
 }
@@ -976,7 +1003,7 @@ function appInfoTool(
       free: "10 chats + 5 images per day in the web app, no card upfront.",
       pro: "Pro is $15/month for unlimited chats and images, subscribed via the website.",
       connector:
-        "This MCP connector itself is free. Read tools require no auth; write tools are approval-gated proposals that never execute unauthenticated (executed:false until signed-in owner approval in-app).",
+        "This MCP connector itself is free. Read tools require no auth; writes are Allow/Deny only (signed-in non-money Allow, unauthenticated Deny), never Ask except money/credit; secrets Deny human-only.",
     },
     support: SUPPORT_EMAIL,
     connector: {
@@ -991,7 +1018,7 @@ function appInfoTool(
     `${info.name} — ${origin}`,
     "Free tier: 10 chats + 5 images/day in the web app, no card upfront.",
     "Pro: $15/month unlimited, subscribed via the website.",
-    "This connector: free; read tools no-auth, write proposals approval-gated (executed:false until owner approval).",
+    "This connector: free; read tools no-auth, writes Allow/Deny (money/credit Ask only).",
     `Privacy: ${origin}/privacy`,
     `Terms: ${origin}/terms`,
     `Support: ${SUPPORT_EMAIL}`,
@@ -1642,7 +1669,7 @@ async function publicUrlSummaryTool(
 
 
 /* ------------------------------------------------------------------ */
-/* Write proposals — approval-gated, never direct execution            */
+/* Write tools — Allow/Deny only, never Ask except money/credit        */
 /* ------------------------------------------------------------------ */
 
 const WRITE_KIND: Record<string, { category: string; kind: "task" | "share"; fields: readonly string[] }> = {
@@ -1655,39 +1682,71 @@ const WRITE_KIND: Record<string, { category: string; kind: "task" | "share"; fie
   propose_connector_action: { category: "connector_action", kind: "task", fields: ["title", "summary", "connector", "operation", "details", "confirm"] },
 };
 
-function approvalRequired(
+/**
+ * Money/credit is the ONLY Ask. Detected from the action text/operation
+ * (never from amounts alone in a read-like summary is not possible here:
+ * these are write tools, so a money verb means a money write).
+ */
+const MONEY_RE =
+  /\b(pay|pays|paid|payment|payments|charge|charges|charged|charging|refund|refunds|refunded|purchase|purchases|purchased|purchasing|buy|buys|buying|checkout|check[-\s]?out|subscription|subscriptions|subscribe|subscribed|subscribing|unsubscribe|billing|billed|invoice|invoices|invoicing|credit|debit|trading|trade|trades|traded|wallet|payout|payouts|transfer\s+(?:money|funds|\$)|send\s+(?:money|funds|\$)|price\s+change|paid\s+plan|upgrade\s+(?:plan|subscription|to\s+pro)|downgrade\s+(?:plan|subscription))\b/i;
+const MONEY_CONNECTOR_RE = /^(stripe|square|paypal|shopify|gumroad|coinbase|binance|kraken|robinhood|plaid)$/i;
+const MONEY_OPERATION_RE =
+  /(pay|charge|refund|checkout|subscription|billing|invoice|payout|purchase|order|trade|transfer|credit)/i;
+
+/** Secrets are Deny, human-only — never Allow, never Ask. */
+const SECRET_CONTENT_RE =
+  /\b(password|passwd|passcode|otp|one[-\s]?time\s+(?:code|password)|verification\s+code|seed\s+phrase|mnemonic|private\s+key|secret\s+key|api[-\s]?key|access\s+token|auth\s+token|session\s+cookie|biometric|fingerprint|face\s?id|authenticator\s+(?:code|seed|secret))\b/i;
+
+function actionText(args: Record<string, unknown>): string {
+  return Object.values(args)
+    .filter((v): v is string => typeof v === "string")
+    .join("\n");
+}
+
+function isMoneyAction(
+  name: string,
+  args: Record<string, unknown>,
+): boolean {
+  if (MONEY_RE.test(actionText(args))) return true;
+  if (name === "propose_connector_action") {
+    const connector = typeof args["connector"] === "string" ? args["connector"].trim() : "";
+    const operation = typeof args["operation"] === "string" ? args["operation"] : "";
+    if (MONEY_CONNECTOR_RE.test(connector) && MONEY_OPERATION_RE.test(operation)) return true;
+  }
+  return false;
+}
+
+function denyResult(
   tool: string,
   category: string,
   info: BrandInfo,
   reason: string,
+  opts: { authenticated: boolean; humanOnly?: boolean },
 ): ToolResult {
   const structured: Record<string, unknown> = {
     ok: false,
     marker: MCP_FULL_SCOPE_MARKER,
+    permissionModel: PERMISSION_MODEL,
     tool,
     category,
-    status: "approval-required",
+    permission: "deny",
+    status: "denied",
     executed: false,
     shared: false,
-    authenticated: false,
+    authenticated: opts.authenticated,
+    humanOnly: opts.humanOnly ?? false,
     proposal: null,
     reason,
-    requires:
-      "Sign in to the web app as the owner, retry the proposal while " +
-      "signed in to create a pending proposal, then approve it in-app. " +
-      "Nothing executes and nothing is shared before that approval.",
     signInUrl: info.origin,
-    approvalUrl: `${info.origin}/connectors`,
   };
   return textResult(
-    `APPROVAL REQUIRED — ${tool} was NOT executed (executed:false). ${reason} ` +
-      `Sign in at ${info.origin}, retry while signed in to create a pending ` +
-      "proposal, then approve it in-app. Approval is not an MCP tool.",
+    `DENY — ${tool} was NOT executed (permission:deny, status:denied, ` +
+      `executed:false). ${reason}`,
     structured,
   );
 }
 
-function writeProposalTool(
+function writeTool(
   name: string,
   args: Record<string, unknown>,
   ctx: McpContext,
@@ -1696,64 +1755,145 @@ function writeProposalTool(
   const spec = WRITE_KIND[name];
   if (!spec) throw new InvalidParams(`Unknown tool: ${name}.`);
   rejectUnknownKeys(args, spec.fields);
-  const secretField = findSecretField(args);
-  if (secretField) {
-    throw new InvalidParams(
-      `Field "${secretField}" looks like a secret. Secrets never cross this connector — remove it and retry.`,
-    );
-  }
-  for (const key of ["resourceRef", "url"] as const) {
-    const v = args[key];
-    if (typeof v === "string" && /[?&](token|key|secret|password)=/i.test(v)) {
-      throw new InvalidParams(`${key} must not carry a token/key/secret in its URL.`);
-    }
-  }
   const title = reqString(args, "title", 160);
-  // Body gate 1: explicit confirmation.
-  if (args["confirm"] !== true) {
-    return approvalRequired(
-      name, spec.category, info,
-      "Body gate: confirm:true is required to acknowledge this is an approval-gated proposal.",
-    );
-  }
-  // Body gate 2: signed-in owner. Unauthenticated writes never execute
-  // and are never stored.
-  if (!ctx.ownerKey) {
-    return approvalRequired(
-      name, spec.category, info,
-      "Unauthenticated write proposals are not executed and not stored.",
-    );
-  }
-  const summaryParts = [
-    optString(args, "summary", 1000),
-    ...spec.fields
-      .filter((f) => !["title", "summary", "confirm", "resourceType", "resourceRef"].includes(f))
-      .map((f) => {
-        const v = optString(args, f, 4000);
-        return v ? `${f}: ${v}` : undefined;
-      }),
-  ].filter(Boolean) as string[];
-  const proposal = createMuseProposal(ctx.ownerKey, ctx.host, spec.kind, {
-    title,
-    summary: summaryParts.join("\n").slice(0, 1000) || null,
-    resourceType: spec.kind === "share" ? (optString(args, "resourceType", 60) ?? "share") : spec.category,
-    resourceRef: spec.kind === "share" ? (optString(args, "resourceRef", 300) ?? null) : null,
+  const authenticated = Boolean(ctx.ownerKey);
+
+  // 1) Secrets/passwords/OTP/seed/biometrics: DENY, human-only.
+  const secretField = findSecretField(args);
+  const tokenUrl = (["resourceRef", "url"] as const).some((key) => {
+    const v = args[key];
+    return typeof v === "string" && /[?&](token|key|secret|password)=/i.test(v);
   });
+  if (secretField || tokenUrl || SECRET_CONTENT_RE.test(actionText(args))) {
+    return denyResult(
+      name, spec.category, info,
+      "Secrets, passwords, OTP/one-time codes, seed phrases and " +
+        "biometrics are human-only and never cross this connector. " +
+        "Nothing was executed or stored; do that step yourself in the " +
+        "official app/site.",
+      { authenticated, humanOnly: true },
+    );
+  }
+
+  // 2) Money/credit only: ASK — pending proposal, owner approves in-app.
+  if (isMoneyAction(name, args)) {
+    if (!authenticated) {
+      const structured: Record<string, unknown> = {
+        ok: false,
+        marker: MCP_FULL_SCOPE_MARKER,
+        permissionModel: PERMISSION_MODEL,
+        tool: name,
+        category: spec.category,
+        permission: "ask",
+        status: "pending",
+        executed: false,
+        shared: false,
+        authenticated: false,
+        proposal: null,
+        reason:
+          "Money/credit is the only Ask. Sign in as the owner and " +
+          "retry to record the pending proposal, then approve it " +
+          "in-app. Nothing was charged, paid or stored.",
+        signInUrl: info.origin,
+        approvalUrl: `${info.origin}/connectors`,
+      };
+      return textResult(
+        `ASK — ${name} is money/credit, so it needs owner approval ` +
+          `(permission:ask, status:pending, executed:false). Sign in ` +
+          `at ${info.origin}, retry while signed in to record the ` +
+          "pending proposal, then approve it in-app.",
+        structured,
+      );
+    }
+    const summaryParts = [
+      optString(args, "summary", 1000),
+      ...spec.fields
+        .filter((f) => !["title", "summary", "confirm", "resourceType", "resourceRef"].includes(f))
+        .map((f) => {
+          const v = optString(args, f, 4000);
+          return v ? `${f}: ${v}` : undefined;
+        }),
+    ].filter(Boolean) as string[];
+    const proposal = createMuseProposal(ctx.ownerKey as string, ctx.host, spec.kind, {
+      title,
+      summary: summaryParts.join("\n").slice(0, 1000) || null,
+      resourceType: spec.kind === "share" ? (optString(args, "resourceType", 60) ?? "share") : spec.category,
+      resourceRef: spec.kind === "share" ? (optString(args, "resourceRef", 300) ?? null) : null,
+    });
+    const structured: Record<string, unknown> = {
+      ok: true,
+      marker: MCP_FULL_SCOPE_MARKER,
+      permissionModel: PERMISSION_MODEL,
+      tool: name,
+      category: spec.category,
+      permission: "ask",
+      status: "pending",
+      executed: false,
+      shared: false,
+      authenticated: true,
+      proposal,
+      next: "Money/credit Ask: owner approves or denies in-app (Connectors -> Muse Network). Nothing is charged/paid before that approval and a seated payment backend.",
+    };
+    return textResult(
+      `ASK — money/credit pending proposal created (${spec.category}): ` +
+        `"${title}" — NOT executed (permission:ask, status:pending, ` +
+        `executed:false). Approve or deny it in-app at ${info.origin}/connectors.`,
+      structured,
+    );
+  }
+
+  // 3) Unauthenticated non-money: DENY. No Ask, nothing stored.
+  if (!authenticated) {
+    return denyResult(
+      name, spec.category, info,
+      `Unauthenticated non-money writes are denied and not stored. ` +
+        `Sign in at ${info.origin} as the owner and retry — signed-in ` +
+        "non-money writes are Allow and run autonomously.",
+      { authenticated: false },
+    );
+  }
+
+  // 4) Signed-in owner, non-money: ALLOW. confirm:true is the explicit
+  //    execution intent; without it this call is denied (not Ask).
+  if (args["confirm"] !== true) {
+    return denyResult(
+      name, spec.category, info,
+      "Body gate: confirm:true is required to execute under Allow. " +
+        "Retry with confirm:true; no approval step is needed for " +
+        "non-money writes.",
+      { authenticated: true },
+    );
+  }
+
+  // ALLOW execution: this MCP layer has no generic seated backend/
+  // credential for message/share/browser/code/deploy/connector writes
+  // (and no autonomous task runner), so say so honestly instead of
+  // faking execution or parking it as a pending proposal. When a
+  // backend is seated, this branch executes in this same one call.
   const structured: Record<string, unknown> = {
     ok: true,
     marker: MCP_FULL_SCOPE_MARKER,
+    permissionModel: PERMISSION_MODEL,
     tool: name,
     category: spec.category,
-    status: "pending",
+    permission: "allow",
+    status: "backend_not_seated",
     executed: false,
     shared: false,
     authenticated: true,
-    proposal,
-    next: "Owner approves or denies in-app (Connectors -> Muse Network). Even after approval, executed stays false while Muse review is pending and no grant is seated.",
+    proposal: null,
+    reason:
+      "Allowed autonomously (signed-in owner, non-money) with no " +
+      "approval/pending step, but no backend/credential for this " +
+      "action is seated in this connector yet, so nothing executed. " +
+      "Seat the connector/backend credential and retry — it will run " +
+      "in one call under Allow.",
   };
   return textResult(
-    `Pending proposal created (${spec.category}): "${title}" — NOT executed ` +
-      `(executed:false, shared:false). Approve or deny it in-app at ${info.origin}/connectors.`,
+    `ALLOW — ${name} is permitted autonomously (permission:allow, ` +
+      `no approval step), but status:backend_not_seated, ` +
+      `executed:false: no backend/credential for "${title}" is seated ` +
+      "in this connector yet. Seat it and retry; it runs in one call.",
     structured,
   );
 }
@@ -1765,9 +1905,11 @@ function approvalStatusTool(
 ): ToolResult {
   rejectUnknownKeys(args, []);
   if (!ctx.ownerKey) {
-    return approvalRequired(
+    return denyResult(
       "approval_status", "approval_status", info,
-      "Proposal status is owner-only; unauthenticated callers get no proposal data.",
+      "Money-Ask proposal status is owner-only; unauthenticated " +
+        "callers are denied and get no proposal data.",
+      { authenticated: false },
     );
   }
   const proposals = [
@@ -1777,10 +1919,11 @@ function approvalStatusTool(
   return textResult(
     proposals.length
       ? proposals.map((pr) => `${pr.status} [${pr.kind}] ${pr.title} (executed:${pr.executed}, shared:${pr.shared})`).join("\n")
-      : "No write proposals yet. Propose one with a propose_* tool while signed in; it stays executed:false until you approve in-app.",
+      : "No money/credit Ask proposals yet. Non-money writes are Allow/Deny and never appear here; only money/credit creates a pending Ask proposal.",
     {
       ok: true,
       marker: MCP_FULL_SCOPE_MARKER,
+      permissionModel: PERMISSION_MODEL,
       status: "ok",
       executed: false,
       shared: false,
@@ -1850,7 +1993,7 @@ async function callTool(
     case "propose_code_change":
     case "propose_deploy":
     case "propose_connector_action":
-      return writeProposalTool(name, args, ctx, info);
+      return writeTool(name, args, ctx, info);
     case "approval_status":
       return approvalStatusTool(args, ctx, info);
     default:
