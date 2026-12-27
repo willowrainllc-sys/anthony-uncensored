@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
@@ -9,7 +9,6 @@ import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { BrandLockup, LogoMark, Wordmark } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 type Mode = "sign-in" | "sign-up" | "forgot-password" | "reset-password";
@@ -152,6 +151,46 @@ export function AuthForm({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [splash, setSplash] = useState(mode === "sign-in");
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // LOGIN-CLONE-2: pick day/night + desktop/mobile background loop.
+  // Reduced-motion / slow network gets the poster only. Visual only.
+  useEffect(() => {
+    const root = rootRef.current;
+    const video = root?.querySelector<HTMLVideoElement>(".lc-bg");
+    if (!root || !video) return;
+    const pick = () => {
+      const day = !document.documentElement.classList.contains("dark");
+      const mobile = window.matchMedia("(max-width:1100px)").matches;
+      // LOGIN-CLONE-2 bundle: anthony-bg/freechat-bg mp4 assets exceed the
+      // connector single-arg upload limit and are externalize-pending;
+      // use the repo-seated orb loop /auth-bg.mp4 + /auth-bg.jpg meanwhile.
+      const stem = "/auth-bg"; void mobile;
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+      const slow = Boolean(conn?.saveData || /(^|-)2g$/.test(conn?.effectiveType ?? ""));
+      video.poster = `${stem}.jpg`;
+      if (reduced || slow) {
+        video.removeAttribute("autoplay");
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+        return;
+      }
+      const src = `${stem}.mp4`;
+      if (video.getAttribute("src") !== src) {
+        video.src = src;
+        video.load();
+      }
+      video.play().catch(() => {});
+    };
+    pick();
+    const mq = window.matchMedia("(max-width:1100px)");
+    mq.addEventListener?.("change", pick);
+    const observer = new MutationObserver(pick);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => { mq.removeEventListener?.("change", pick); observer.disconnect(); };
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -343,78 +382,65 @@ export function AuthForm({
     }
   }
 
+  const nameParts = appName.split(" ");
+  const nameFirst = nameParts[0] ?? appName;
+  const nameRest = nameParts.slice(1).join(" ");
+
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-hidden bg-background px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] sm:py-10">
+    <div
+      ref={rootRef}
+      data-app={appName.toLowerCase().startsWith("freechat") ? "freechat" : "anthony"}
+      className="login-clone"
+    >
       <video
-        className="absolute inset-0 size-full object-cover opacity-[0.12] [filter:grayscale(1)_brightness(0.85)] motion-reduce:hidden dark:opacity-45 dark:[filter:grayscale(1)_brightness(0.6)]"
-        src="/auth-bg.mp4"
+        className="lc-bg"
         poster="/auth-bg.jpg"
         autoPlay
         muted
         loop
         playsInline
-        preload="auto"
+        preload="metadata"
         aria-hidden
+        tabIndex={-1}
       />
-      <div
-        aria-hidden
-        className="absolute inset-0 hidden bg-[url('/auth-bg.jpg')] bg-cover bg-center opacity-[0.1] motion-reduce:block dark:opacity-40"
-      />
-      <div aria-hidden className="absolute inset-0 bg-background/70" />
-      <div
-        aria-hidden
-        className="absolute inset-0 bg-[radial-gradient(45rem_30rem_at_50%_8%,rgba(53,163,255,0.22),transparent_70%)]"
-      />
-      <div
-        aria-hidden
-        className="cyber-grid absolute inset-x-0 bottom-0 h-2/3 opacity-50"
-      />
-      <div
-        aria-hidden
-        className="absolute -top-32 left-1/2 size-[30rem] -translate-x-1/2 rounded-full bg-brand/10 blur-3xl"
-      />
+      <div aria-hidden className="lc-wash" />
+      <div aria-hidden className="lc-shade" />
 
       {splash ? (
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-background">
-          <div className="relative">
-            <div
-              aria-hidden
-              className="absolute inset-0 -z-10 scale-150 rounded-full bg-brand/25 blur-3xl"
-            />
-            <LogoMark className="size-28" />
-          </div>
-          <Wordmark className="text-2xl" />
-          <p className="flex items-center gap-1.5 font-display text-[10px] font-medium uppercase tracking-[0.28em] text-brand-soft/70">
-            <span className="inline-block size-1.5 rounded-full bg-brand shadow-[0_0_8px_2px_rgba(53,163,255,0.6)]" />
-            Anthony Uncensored
-          </p>
+        <div className="lc-splash px-4" aria-hidden>
+          <h1 className="lc-name">
+            {nameFirst}
+            {nameRest ? <span className="lc-line2">{nameRest}</span> : null}
+          </h1>
+          <div className="lc-rule" aria-hidden />
           <div
-            className="mt-2 size-9 animate-spin rounded-full border-2 border-brand/20 border-t-brand"
+            className="mt-2 size-9 animate-spin rounded-full border-2 border-fuchsia-400/25 border-t-cyan-300"
             aria-hidden
           />
-          <p className="font-display text-[10px] uppercase tracking-[0.3em] text-brand-soft/60">
-            Think Deeper… Ask Freely…
-          </p>
         </div>
       ) : null}
 
-      <div className="relative z-10 flex w-full max-w-sm flex-col items-center">
-        <div className="mb-4 flex w-full justify-end">
-          <ThemeToggle compact />
-        </div>
-        <BrandLockup className="text-lg" />
-        <p className="mt-4 flex items-center gap-1.5 font-display text-[10px] font-medium uppercase tracking-[0.28em] text-brand-soft/70">
-          <span className="inline-block size-1.5 rounded-full bg-brand shadow-[0_0_8px_2px_rgba(53,163,255,0.6)]" />
-          Chat · Code · Create
-        </p>
-
-        <div className="glass-panel neon-frame mt-6 w-full rounded-2xl p-5 text-card-foreground sm:p-6">
-        <div className="mb-6 space-y-1.5">
-          <h1 className="text-xl font-semibold tracking-tight sm:text-lg">
-            {titles[mode]}
+      <div className="lc-theme">
+        <ThemeToggle compact />
+      </div>
+      <div className="lc-main">
+        <div>
+          <h1 className="lc-name">
+            {nameFirst}
+            {nameRest ? <span className="lc-line2">{nameRest}</span> : null}
           </h1>
-          <p className="text-sm text-muted-foreground">{subtitles[mode]}</p>
+          <div className="lc-rule" aria-hidden />
         </div>
+
+        <div className="lc-card glass-panel neon-frame w-full text-card-foreground">
+        {mode === "forgot-password" || mode === "reset-password" ? (
+          <div className="mb-6 space-y-1.5">
+            <h2 className="text-xl font-semibold tracking-tight sm:text-lg">
+              {titles[mode]}
+            </h2>
+            <p className="text-sm text-muted-foreground">{subtitles[mode]}</p>
+          </div>
+        ) : null}
 
         {supabaseGoogle && (mode === "sign-in" || mode === "sign-up") ? (
           <div className="mb-5 space-y-4">

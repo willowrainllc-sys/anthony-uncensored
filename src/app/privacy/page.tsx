@@ -86,7 +86,7 @@ export default function PrivacyPage() {
             </p>
             <p className="mt-2">
               For the ask tool, your prompt and context are sent to a
-              free/keyless third-party model provider to generate the answer,
+              own-host-only third-party model provider to generate the answer,
               and the answering model is disclosed in the reply. Those
               providers process the prompt under their own terms and privacy
               policies. Do not send secrets, passwords, payment details, or

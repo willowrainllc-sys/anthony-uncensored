@@ -28,7 +28,7 @@ export const metadata = {
 const TOOLS: { name: string; summary: string; args: string }[] = [
   {
     name: askTool,
-    summary: `Ask the ${siteName} assistant a question. Free/keyless providers, answering model disclosed, normal safety limits. 10/min per IP.`,
+    summary: `Ask the ${siteName} assistant a question. Own-host model only (gen-x 9B exact, no fallback), normal safety limits. 10/min per IP.`,
     args: "message (required, ≤4000 chars), context (optional, ≤2000 chars)",
   },
   {

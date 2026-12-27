@@ -384,3 +384,162 @@ html[data-brand="freechat"] body{background-color:#000;background-image:radial-g
 html[data-brand="freechat"] .brand-btn{background:linear-gradient(135deg,#2f9bff,#0084ff 55%,#006fd6);color:#fff;border-color:rgba(47,155,255,.8);box-shadow:0 0 34px -6px rgba(0,132,255,.65)}
 a{color:#2f9bff}
 ::selection{background:#0084ff;color:#fff}
+
+/* LOGIN-CLONE-2 — Mockup-3 mobile style everywhere (Anthony pick 2026-12-26):
+   same nebula orb/rings/colors/composition/card as Vision mockup 3, only app name changes.
+   Full-screen animated orb background (edge to edge, 100dvh, no empty bands),
+   huge hyper-chrome app name, glass card, no bottom small print.
+   House spectrum: purple/violet, magenta, cyan/teal, gold, lime/highlighter,
+   electric blue, ultra-white, onyx — weighted per app:
+   ASI = onyx/ultra-white/hint-blue · Anthony = blue/silver chrome ·
+   FreeChat = black/lime. Day (ultra-white) + night (onyx) variants.
+   Visual layer only: no auth/chat/model/connector/payment logic touched. */
+.login-clone,.login-clone *{box-sizing:border-box}
+.login-clone{
+  --lc-purple:#a855f7; --lc-violet:#7c3aed; --lc-magenta:#e879f9;
+  --lc-cyan:#22d3ee; --lc-teal:#2dd4bf; --lc-gold:#facc15;
+  --lc-lime:#d8ff3d; --lc-blue:#0084ff; --lc-white:#f7f8f2; --lc-onyx:#050607;
+  --lc-accent:var(--lc-blue); --lc-accent2:var(--lc-cyan);
+  --lc-primary:linear-gradient(135deg,#2f9bff,#0084ff 55%,#006fd6);
+  --lc-primary-fg:#fff;
+  --lc-card:linear-gradient(160deg,rgba(24,12,44,.58),rgba(5,6,7,.62) 55%,rgba(6,30,34,.55)); --lc-card-line:rgba(255,255,255,.16);
+  --lc-text:var(--lc-white); --lc-muted:rgba(247,248,242,.72);
+  --lc-input:rgba(0,0,0,.5); --lc-input-line:rgba(255,255,255,.24);
+  --lc-radius:26px; --lc-btn-radius:999px;
+  position:relative; min-height:100dvh; height:100dvh; overflow:hidden;
+  background:var(--lc-onyx); color:var(--lc-text);
+  font-family:Inter,ui-sans-system,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+}
+html[data-brand="freechat"] .login-clone, .login-clone[data-app="freechat"]{
+  --lc-accent:#bfff00; --lc-accent2:var(--lc-lime);
+  --lc-primary:linear-gradient(135deg,#d9ff7a,#bfff00 55%,#8fdc00);
+  --lc-primary-fg:#050705; --lc-card:rgba(10,14,8,.58);
+  --lc-btn-radius:999px; --lc-radius:26px;
+}
+.login-clone[data-app="anthony"]{
+  --lc-accent:#35a3ff; --lc-accent2:#7dd3ff;
+  --lc-primary:linear-gradient(180deg,#eaf6ff,#bfe3ff 55%,#8fd0ff);
+  --lc-primary-fg:#0a2a52; --lc-card:rgba(8,14,26,.58);
+}
+/* Day / ultra-white variant (app light theme) */
+html:not(.dark) .login-clone, .login-clone.lc-day{
+  --lc-card:rgba(255,255,255,.55); --lc-card-line:rgba(20,40,80,.16);
+  --lc-text:#0a1628; --lc-muted:rgba(10,22,40,.66);
+  --lc-input:rgba(255,255,255,.72); --lc-input-line:rgba(20,60,110,.24);
+  background:#f4f7fb;
+}
+html:not(.dark) .login-clone[data-app="freechat"], .login-clone.lc-day[data-app="freechat"]{
+  --lc-primary:linear-gradient(135deg,#d9ff7a,#bfff00 55%,#7fb800); --lc-primary-fg:#050705;
+}
+/* Full-bleed background video/poster: entire viewport, orb dead center */
+.login-clone .lc-bg{position:fixed; inset:0; width:100%; height:100%;
+  object-fit:cover; object-position:center; background:var(--lc-onyx); z-index:0}
+html:not(.dark) .login-clone .lc-bg, .login-clone.lc-day .lc-bg{background:#f4f7fb}
+.login-clone .lc-wash{position:fixed; inset:0; z-index:1; pointer-events:none;
+  background:linear-gradient(180deg,rgba(5,6,7,.14),transparent 26%,transparent 58%,rgba(5,6,7,.38))}
+html:not(.dark) .login-clone .lc-wash, .login-clone.lc-day .lc-wash{background:linear-gradient(180deg,rgba(247,248,242,.22),transparent 30%,transparent 60%,rgba(247,248,242,.42))}
+.login-clone .lc-shade{position:fixed; inset:0; z-index:1; pointer-events:none; background:transparent}
+html:not(.dark) .login-clone .lc-shade, .login-clone.lc-day .lc-shade{
+  background:radial-gradient(ellipse at center, transparent 46%, rgba(120,150,200,.20) 100%)}
+.login-clone .lc-main{position:relative; z-index:2; height:100dvh; display:flex;
+  flex-direction:column; align-items:center; justify-content:flex-start;
+  padding:max(18px,env(safe-area-inset-top)) 14px max(18px,env(safe-area-inset-bottom))}
+/* Huge hyper-chrome app name */
+.login-clone .lc-name{margin:0; width:100%; text-align:center; text-transform:uppercase;
+  font-weight:900; line-height:.98; letter-spacing:.02em;
+  font-size:clamp(64px,11vw,150px);
+  transform:skewX(-4deg) scaleY(1.12); transform-origin:top center;
+  background:linear-gradient(180deg,#fff 0%,#e8f6ff 10%,#a5f3fc 20%,#64748b 32%,#f8fafc 42%,#8b3dff 52%,#e0e7ff 60%,#ff2ea6 70%,#fde68a 80%,#fff 88%,#d8ff3d 96%,#b6ff2e 100%);
+  background-size:100% 230%; -webkit-background-clip:text; background-clip:text; color:transparent;
+  -webkit-text-stroke:2px rgba(5,6,7,.5);
+  filter:drop-shadow(0 3px 14px rgba(139,61,255,.6)) drop-shadow(0 0 28px rgba(216,255,61,.35)) drop-shadow(0 10px 28px rgba(0,0,0,.8));
+  animation:lc-sweep 6s ease-in-out infinite}
+.login-clone .lc-name .lc-line2{display:block;
+  background:linear-gradient(180deg,#fff 0%,#e8f6ff 10%,#a5f3fc 20%,#64748b 32%,#f8fafc 42%,#8b3dff 52%,#e0e7ff 60%,#ff2ea6 70%,#fde68a 80%,#fff 88%,#d8ff3d 96%,#b6ff2e 100%);
+  background-size:100% 230%; -webkit-background-clip:text; background-clip:text; color:transparent;
+  animation:lc-sweep 6s ease-in-out infinite reverse}
+html:not(.dark) .login-clone .lc-name, .login-clone.lc-day .lc-name{
+  background:linear-gradient(180deg,#2c2f28 0%,#6d28ff 22%,#ff2ea6 40%,#ff7a18 56%,#ffb020 68%,#7a9a00 82%,#0e7490 100%);
+  background-size:100% 230%; -webkit-background-clip:text; background-clip:text;
+  -webkit-text-stroke:2px rgba(16,19,10,.3);
+  filter:drop-shadow(0 2px 12px rgba(255,255,255,.95)) drop-shadow(0 8px 24px rgba(109,40,255,.4))}
+@keyframes lc-sweep{0%,100%{background-position:50% 0}50%{background-position:50% 100%}}
+@keyframes lc-spectrum{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.login-clone .lc-rule{display:none}
+/* Glass card */
+.login-clone .lc-card{position:relative; width:min(560px,94vw); margin-top:auto; margin-bottom:0;
+  padding:20px 22px 18px; border-radius:var(--lc-radius);
+  background:var(--lc-card); border:1.5px solid rgba(168,85,247,.55);
+  backdrop-filter:blur(16px) saturate(1.35); -webkit-backdrop-filter:blur(16px) saturate(1.35);
+  box-shadow:0 24px 70px rgba(0,0,0,.7),0 0 48px rgba(139,61,255,.4),0 0 30px rgba(216,255,61,.2),
+             inset 0 1px 0 rgba(255,255,255,.16)}
+.login-clone .lc-card::before{content:""; position:absolute; inset:0; border-radius:inherit;
+  padding:1.5px; pointer-events:none;
+  background:linear-gradient(150deg,var(--lc-purple),var(--lc-magenta) 24%,var(--lc-cyan) 48%,var(--lc-teal) 62%,var(--lc-gold) 82%,var(--lc-lime));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor; mask-composite:exclude; opacity:.85}
+.login-clone .lc-sub{margin:0 0 16px; text-align:center; font-size:15.5px; color:var(--lc-muted)}
+.login-clone .lc-btn{width:100%; display:flex; align-items:center; justify-content:center; gap:11px;
+  padding:14px 16px; border-radius:var(--lc-btn-radius); border:1px solid rgba(255,255,255,.22);
+  font-size:16.5px; font-weight:650; cursor:pointer; text-decoration:none;
+  transition:transform .15s,box-shadow .15s}
+.login-clone .lc-btn:hover{transform:translateY(-1px); box-shadow:0 8px 26px rgba(0,0,0,.4)}
+.login-clone .lc-btn:focus-visible,.login-clone input:focus-visible{outline:2px solid var(--lc-accent); outline-offset:2px}
+.login-clone .lc-btn svg{width:21px; height:21px; flex:none}
+.login-clone .lc-google{background:#fff; color:#141613}
+.login-clone .lc-dark-btn{background:rgba(0,0,0,.55); color:#fff; margin-top:11px}
+html:not(.dark) .login-clone .lc-dark-btn,.login-clone.lc-day .lc-dark-btn{background:rgba(10,22,40,.88)}
+.login-clone .lc-primary{background:var(--lc-primary); color:var(--lc-primary-fg);
+  border-color:transparent; margin-top:12px;
+  box-shadow:0 0 28px rgba(168,85,247,.30),0 0 34px rgba(34,211,238,.22)}
+.login-clone .lc-divider{display:flex; align-items:center; gap:12px; margin:17px 2px 13px;
+  color:var(--lc-muted); font-size:13.5px}
+.login-clone .lc-divider::before,.login-clone .lc-divider::after{content:""; flex:1; height:1.5px;
+  background:linear-gradient(90deg,transparent,var(--lc-purple),var(--lc-magenta),var(--lc-cyan),var(--lc-gold),var(--lc-lime),transparent)}
+.login-clone label{display:block; font-size:13px; font-weight:650; color:var(--lc-muted); margin:0 2px 7px}
+.login-clone input{width:100%; padding:15px 18px; border-radius:999px;
+  border:1px solid var(--lc-input-line); background:var(--lc-input); color:var(--lc-text);
+  font-size:16.5px; margin-bottom:12px}
+.login-clone input::placeholder{color:var(--lc-muted)}
+.login-clone .lc-switch{margin:16px 0 0; text-align:center; font-size:14.5px; color:var(--lc-muted)}
+.login-clone .lc-switch a{color:var(--lc-accent2); font-weight:700; text-decoration:none}
+html:not(.dark) .login-clone .lc-switch a,.login-clone.lc-day .lc-switch a{color:var(--lc-violet)}
+.login-clone .lc-theme{position:fixed; z-index:5; top:max(14px,env(safe-area-inset-top));
+  right:max(14px,env(safe-area-inset-right))}
+/* Existing AuthForm controls inside the clone (Anthony/FreeChat patch) */
+.login-clone .lc-card input{margin-bottom:0}
+.login-clone .lc-card button[type="submit"]{background:var(--lc-primary)!important;
+  color:var(--lc-primary-fg)!important; border-radius:var(--lc-btn-radius)!important;
+  box-shadow:0 0 28px rgba(168,85,247,.30),0 0 34px rgba(34,211,238,.22)}
+/* Phone: FULL-SCREEN — video cover edge-to-edge, huge chrome, orb behind card */
+@media (max-width:1100px){
+  .login-clone .lc-main{padding-left:12px; padding-right:12px;
+    padding-top:max(34px,env(safe-area-inset-top));
+    padding-bottom:max(16px,env(safe-area-inset-bottom))}
+  .login-clone .lc-name{font-size:clamp(44px,12.2vw,150px);letter-spacing:.01em; margin-top:1.5dvh; width:100%}
+  .login-clone .lc-card{width:100%; margin-bottom:0; padding:20px 18px 18px}
+  .login-clone .lc-rule{width:88vw}
+}
+@media (prefers-reduced-motion:reduce){
+  .login-clone .lc-name,.login-clone .lc-name .lc-line2{animation:none}
+  .login-clone .lc-btn{transition:none}
+}
+/* AuthForm inner controls (Anthony/FreeChat) */
+.login-clone .lc-card button:not([aria-label*="password"]){border-radius:var(--lc-btn-radius)!important}
+.login-clone .lc-card input{background:var(--lc-input)!important;color:var(--lc-text)!important;
+  border:1px solid var(--lc-input-line)!important;border-radius:var(--lc-btn-radius)!important}
+.login-clone .lc-card label{color:var(--lc-muted)}
+.login-clone .lc-card .bg-border{background:linear-gradient(90deg,transparent,var(--lc-purple),var(--lc-magenta),var(--lc-cyan),var(--lc-gold),var(--lc-lime),transparent)!important;height:1.5px}
+.login-clone .lc-theme-btn{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;
+  background:var(--lc-card);color:var(--lc-text);border:1px solid var(--lc-card-line);
+  backdrop-filter:blur(12px);cursor:pointer;font-size:19px}
+
+/* ALL-BUGS-FIX: splash must not show login card behind spinner (double UI) */
+.login-clone:has(.lc-splash) .lc-main{visibility:hidden}
+.login-clone .lc-splash{position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
+/* ALL-BUGS-FIX: splash must not show login card behind spinner (double UI) */
+.login-clone:has(.lc-splash) .lc-main{visibility:hidden}
+.login-clone .lc-splash{position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
+/* COOL-LIKE-MINE 2026-12-26: name baked floating liquid-chrome in plate; CSS name sr-only */
+.login-clone .lc-name{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important}
+

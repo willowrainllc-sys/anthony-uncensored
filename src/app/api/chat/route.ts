@@ -154,59 +154,11 @@ async function upstreamDetail(response: Response): Promise<string> {
   }
 }
 
-const FREE_MODELS = [
-  "openai-fast",
-  "openai",
-  "mistral",
-  "llama",
-  "gemini",
-  "deepseek",
-];
-
-const FREE_PROVIDERS: { url: string; model: string }[] = [
-  { url: "https://ai-gateway.kilo.ai/api/v1/chat/completions", model: "kilo-auto/free" },
-  { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "DeepSeek-V4.1-Flash-1017" },
-  { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "gpt-oss-120b" },
-  { url: "https://api.llm7.io/v1/chat/completions", model: "gpt-oss:20b" },
-  { url: "https://keylessai.thryx.workers.dev/v1/chat/completions", model: "gpt-4o-mini" },
-];
-
-async function fetchOpenAiAnswer(
-  url: string,
-  model: string,
-  messages: ChatMessage[],
-): Promise<string> {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: "system", content: getSystemConfig().prompt + "\n" + settingsPrompt(await readSettings()) },
-        ...messages.slice(-12),
-      ],
-    }),
-    cache: "no-store",
-  });
-  if (!response.ok) throw new Error(`${model}:${response.status}`);
-  const data = (await response.json()) as {
-    choices?: { message?: { content?: string } }[];
-  };
-  const text = data.choices?.[0]?.message?.content?.trim();
-  if (!text) throw new Error(`${model}:empty`);
-  return text;
-}
-
-async function fetchFreeAnswer(messages: ChatMessage[]): Promise<string> {
-  const errors: string[] = [];
-  for (const provider of FREE_PROVIDERS) {
-    try {
-      return await fetchOpenAiAnswer(provider.url, provider.model, messages);
-    } catch (error) {
-      errors.push((error as Error).message);
-    }
-  }
-  throw new Error(`Free providers unavailable (${errors.join(", ")}).`.slice(0, 240));
+// OWN-HOST-ONLY-1: free/keyless provider chain removed (was explicit-pick
+// only, never Auto fallback). Explicit "free" picks now get the honest
+// not-answering response below; Auto = my models only, no fallback.
+async function fetchFreeAnswer(_messages: ChatMessage[]): Promise<string> {
+  throw new Error("free providers removed: own-host only, no fallback");
 }
 
 function streamTextAnswer(

@@ -20,7 +20,8 @@ async function contextFrom(request: Request): Promise<McpContext> {
     "unknown";
   // Signed-in owner (if any) gates write proposals. Best-effort: a
   // session lookup failure must never break public read tools — it just
-  // means writes return approval-required. ownerKey is never echoed.
+  // means unauthenticated non-money writes Deny (money Ask only).
+  // ownerKey is never echoed.
   let ownerKey: string | null = null;
   try {
     const session = await resolveSession(request.headers);
