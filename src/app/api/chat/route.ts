@@ -154,12 +154,7 @@ async function upstreamDetail(response: Response): Promise<string> {
   }
 }
 
-// OWN-HOST-ONLY-1: free/keyless provider chain removed (was explicit-pick
-// only, never Auto fallback). Explicit "free" picks now get the honest
-// not-answering response below; Auto = my models only, no fallback.
-async function fetchFreeAnswer(_messages: ChatMessage[]): Promise<string> {
-  throw new Error("free providers removed: own-host only, no fallback");
-}
+// OWN-HOST-ONLY: free/commercial provider chain removed (OVH/Kilo/LLM7/KeylessAI/Pollinations). Auto = MY_1214 / OWN_OLLAMA gen-x 9B only; unanswering = honest MY_UNCENSORED_NOT_ANSWERING queued, fallback:null.
 
 function streamTextAnswer(
   answer: string,
@@ -546,26 +541,12 @@ export async function POST(request: NextRequest) {
       ? null
       : await selectedProviderTarget().catch(() => null);
 
-  // Explicit free pick only: the free chain is never a fallback.
+  // Explicit free pick: no free/commercial chain exists anymore.
   if (!providerTarget && !auto && chatModel.provider === "free") {
-    try {
-      const answer = await fetchFreeAnswer(messages);
-      return withQuota(streamTextAnswer(
-        answer,
-        persistedSessionId,
-        chatModel.label,
-        (message) => store.append(persistedSessionId, message),
-      ));
-    } catch (error) {
-      return Response.json(
-        {
-          error: "Could not reach the explicitly picked free model provider. Try again.",
-          code: "FREE_UPSTREAM_ERROR",
-          upstream: { detail: (error as Error).message.slice(0, 240) },
-        },
-        { status: 502 },
-      );
-    }
+    return Response.json(
+      { error: "Free provider chain removed — own-host uncensored only. Pick Auto (my uncensored models).", code: "MY_UNCENSORED_NOT_ANSWERING", queued: true, retry_after_seconds: 30, fallback: null },
+      { status: 503 },
+    );
   }
 
   // Candidates in order. Auto tries MY_1214, then own-host; an explicit

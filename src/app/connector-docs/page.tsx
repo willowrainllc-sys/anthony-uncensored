@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import SavedSitesPanel from "@/lib/SavedSitesPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -212,6 +213,9 @@ export default function ConnectorDocsPage() {
         10 chats + 5 images per day with no card upfront; Pro is $15/month
         for unlimited use, subscribed via the website.
       </p>
+
+      <h2>Saved Sites</h2>
+      <SavedSitesPanel />
 
       <h2>Support</h2>
       <p>

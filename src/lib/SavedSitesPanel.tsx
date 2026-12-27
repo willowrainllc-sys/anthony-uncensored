@@ -1,3 +1,4 @@
+"use client";
 // Saved Sites panel for Anthony Uncensored + FreeChat dashboards.
 // Mount: <SavedSitesPanel/> in connectors/settings page, or a
 // <div data-saved-sites-mount/> + saved-sites-panel.js script.

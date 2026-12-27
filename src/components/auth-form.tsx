@@ -162,14 +162,11 @@ export function AuthForm({
     const pick = () => {
       const day = !document.documentElement.classList.contains("dark");
       const mobile = window.matchMedia("(max-width:1100px)").matches;
-      // LOGIN-CLONE-2 bundle: anthony-bg/freechat-bg mp4 assets exceed the
-      // connector single-arg upload limit and are externalize-pending;
-      // use the repo-seated orb loop /auth-bg.mp4 + /auth-bg.jpg meanwhile.
-      const stem = "/auth-bg"; void mobile;
+      const stem = `/${root.getAttribute("data-app") || "anthony"}-bg${mobile ? "-mobile" : ""}`;
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
       const slow = Boolean(conn?.saveData || /(^|-)2g$/.test(conn?.effectiveType ?? ""));
-      video.poster = `${stem}.jpg`;
+      video.poster = `${stem}-poster.jpg`;
       if (reduced || slow) {
         video.removeAttribute("autoplay");
         video.pause();
@@ -394,7 +391,7 @@ export function AuthForm({
     >
       <video
         className="lc-bg"
-        poster="/auth-bg.jpg"
+        poster={appName.toLowerCase().startsWith("freechat") ? "/freechat-bg-poster.jpg" : "/anthony-bg-poster.jpg"}
         autoPlay
         muted
         loop
