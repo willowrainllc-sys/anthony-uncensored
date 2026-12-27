@@ -162,11 +162,14 @@ export function AuthForm({
     const pick = () => {
       const day = !document.documentElement.classList.contains("dark");
       const mobile = window.matchMedia("(max-width:1100px)").matches;
-      const stem = `/${root.getAttribute("data-app") || "anthony"}-bg${mobile ? "-mobile" : ""}`;
+      // Shared repo: freechat-bg routes are seated; anthony-bg assets are
+      // externalize-pending, so Anthony uses the repo-seated /auth-bg loop.
+      const isFreeChat = root.getAttribute("data-app") === "freechat";
+      const stem = isFreeChat ? `/freechat-bg${mobile ? "-mobile" : ""}` : "/auth-bg";
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
       const slow = Boolean(conn?.saveData || /(^|-)2g$/.test(conn?.effectiveType ?? ""));
-      video.poster = `${stem}-poster.jpg`;
+      video.poster = isFreeChat ? `${stem}-poster.jpg` : "/auth-bg.jpg";
       if (reduced || slow) {
         video.removeAttribute("autoplay");
         video.pause();
@@ -391,7 +394,7 @@ export function AuthForm({
     >
       <video
         className="lc-bg"
-        poster={appName.toLowerCase().startsWith("freechat") ? "/freechat-bg-poster.jpg" : "/anthony-bg-poster.jpg"}
+        poster={appName.toLowerCase().startsWith("freechat") ? "/freechat-bg-poster.jpg" : "/auth-bg.jpg"}
         autoPlay
         muted
         loop
