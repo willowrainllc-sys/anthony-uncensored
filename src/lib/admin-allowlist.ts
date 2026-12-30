@@ -14,12 +14,8 @@ import "server-only";
 // defense in depth, and it stops unverified squatting on real addresses.
 
 export const ADMIN_ALLOWLIST: readonly string[] = [
-  "willow.rain.llc@gmail.com",
-  "antmaestas19@gmail.com",
-  "anthony.c.maestas19@gmail.com",
-  "lilycronin9995@gmail.com",
-  "lilydiane1995@gmail.com",
-  // Selena — admin, email pending confirmation (use ADMIN_EMAILS).
+  // Admin emails live in env only (ADMIN_EMAILS / UNLIMITED_EMAILS /
+  // LILY_ADMIN_EMAIL) — never hardcode personal emails in this public repo.
 ];
 
 export const ADMIN_PENDING_ASK: readonly string[] = ["Selena"];
